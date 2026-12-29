@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="dayloop_bg_light">#FFF5F8F5</color>
+    <color name="dayloop_bg_dark">#FF0E1511</color>
+    <color name="dayloop_forest_green">#FF27865B</color>
+    <color name="dayloop_mint_green">#FF55B987</color>
+    <color name="dayloop_soft_sage">#FFA8DCC0</color>
+    <color name="dayloop_warm_yellow">#FFF0C66B</color>
+    <color name="dayloop_coral">#FFF18A75</color>
+    <color name="dayloop_brand_cream">#FFFAF3DD</color>
+</resources>

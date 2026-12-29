@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.DAYLOOP" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/dayloop_bg_light</item>
+        <item name="android:windowSplashScreenBackground">@color/dayloop_brand_cream</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/dayloop_launcher</item>
+    </style>
+</resources>

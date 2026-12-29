@@ -1,0 +1,32 @@
+# Gradle
+.gradle/
+**/build/
+
+# Kotlin
+.kotlin/
+
+# Local Android configuration
+local.properties
+
+# Android Studio / IDE
+.idea/
+*.iml
+
+# Signing credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties
+keystore.properties
+
+# Native build files
+.externalNativeBuild/
+.cxx/
+
+# Captures
+/captures/
+
+# Operating system files
+.DS_Store
+Thumbs.db

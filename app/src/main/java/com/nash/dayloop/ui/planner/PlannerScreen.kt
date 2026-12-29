@@ -1,0 +1,1378 @@
+package com.nash.dayloop.ui.planner
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.DayloopDatePickerDialog
+import com.nash.dayloop.ui.model.TaskItem
+import com.nash.dayloop.ui.model.TaskPriority
+import com.nash.dayloop.ui.tasks.DayloopTasksStateHolder
+import com.nash.dayloop.ui.tasks.TaskDetailSheet
+import com.nash.dayloop.ui.tasks.TaskEditorSheet
+import com.nash.dayloop.ui.tasks.containerColor
+import com.nash.dayloop.ui.tasks.dotColor
+import com.nash.dayloop.ui.tasks.formatRelativeDate
+import com.nash.dayloop.ui.tasks.isDeadlineOverdue
+import com.nash.dayloop.ui.tasks.textColor
+import com.nash.dayloop.ui.theme.DAYLOOPTheme
+import com.nash.dayloop.ui.theme.DayloopMotion
+import com.nash.dayloop.ui.theme.DayloopTheme
+import com.nash.dayloop.ui.theme.ForestGreen
+import com.nash.dayloop.ui.theme.PineGreen
+import com.nash.dayloop.ui.theme.rememberReducedMotion
+import com.nash.dayloop.data.settings.DateDisplayFormat
+import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
+import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+enum class PlannerViewMode(val label: String) {
+    MONTH("Month"),
+    WEEK("Week"),
+    DAY("Day")
+}
+
+private data class PlannerCalendarPage(
+    val mode: PlannerViewMode,
+    val anchorDate: LocalDate
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlannerScreen(
+    tasksState: DayloopTasksStateHolder,
+    topPadding: Dp,
+    bottomClearance: Dp,
+    modifier: Modifier = Modifier
+) {
+    val colors = DayloopTheme.colors
+    val reducedMotion = rememberReducedMotion()
+    val today = remember { LocalDate.now() }
+    val userPreferences = LocalDayloopUserPreferences.current
+    val weekStartsOn = userPreferences.weekStart.dayOfWeek
+
+    var selectedDate by rememberSaveable { mutableStateOf(today) }
+    var viewModeName by rememberSaveable { mutableStateOf(PlannerViewMode.MONTH.name) }
+    val viewMode = remember(viewModeName) {
+        runCatching { PlannerViewMode.valueOf(viewModeName) }.getOrDefault(PlannerViewMode.MONTH)
+    }
+
+    var anchorMonth by rememberSaveable { mutableStateOf(YearMonth.now()) }
+    var anchorWeekStart by rememberSaveable {
+        mutableStateOf(startOfWeek(today, weekStartsOn))
+    }
+
+    LaunchedEffect(weekStartsOn) {
+        anchorWeekStart = startOfWeek(selectedDate, weekStartsOn)
+    }
+
+    // Task editing and detail sheets
+    var isEditorOpen by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
+    var selectedTaskId by remember { mutableStateOf<String?>(null) }
+
+    // Reschedule date picker dialog state (rescheduling ONLY modifies plannedDate)
+    var rescheduleTaskTarget by remember { mutableStateOf<TaskItem?>(null) }
+
+    val allTasks = tasksState.tasks
+    val agendaTasks = remember(allTasks, selectedDate) {
+        allTasks.filter { task ->
+            task.plannedDate == selectedDate || task.deadline == selectedDate
+        }.sortedWith(
+            compareBy<TaskItem> { it.isCompleted }
+                .thenByDescending { it.priority.rank }
+                .thenBy { it.durationMinutes }
+        )
+    }
+    val calendarPage = when (viewMode) {
+        PlannerViewMode.MONTH -> PlannerCalendarPage(viewMode, anchorMonth.atDay(1))
+        PlannerViewMode.WEEK -> PlannerCalendarPage(viewMode, anchorWeekStart)
+        PlannerViewMode.DAY -> PlannerCalendarPage(viewMode, selectedDate)
+    }
+
+    fun selectDate(newDate: LocalDate) {
+        selectedDate = newDate
+        anchorMonth = YearMonth.from(newDate)
+        anchorWeekStart = startOfWeek(newDate, weekStartsOn)
+    }
+
+    fun resetToToday() {
+        selectDate(today)
+    }
+
+    fun navigatePrev() {
+        when (viewMode) {
+            PlannerViewMode.MONTH -> anchorMonth = anchorMonth.minusMonths(1)
+            PlannerViewMode.WEEK -> anchorWeekStart = anchorWeekStart.minusWeeks(1)
+            PlannerViewMode.DAY -> selectDate(selectedDate.minusDays(1))
+        }
+    }
+
+    fun navigateNext() {
+        when (viewMode) {
+            PlannerViewMode.MONTH -> anchorMonth = anchorMonth.plusMonths(1)
+            PlannerViewMode.WEEK -> anchorWeekStart = anchorWeekStart.plusWeeks(1)
+            PlannerViewMode.DAY -> selectDate(selectedDate.plusDays(1))
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = topPadding + 14.dp)
+            .padding(bottom = bottomClearance)
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // 1. Planner Title & Subtitle Header
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Planner",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = colors.textPrimary
+            )
+            Text(
+                text = "Time-block your day around deadlines and focus energy",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+            )
+        }
+
+        // 2. Compact Navigation Header (Month/Year display, prev/next arrows, Today button)
+        PlannerNavigationHeader(
+            viewMode = viewMode,
+            anchorMonth = anchorMonth,
+            anchorWeekStart = anchorWeekStart,
+            selectedDate = selectedDate,
+            today = today,
+            dateFormat = userPreferences.dateFormat,
+            onPrevClick = ::navigatePrev,
+            onNextClick = ::navigateNext,
+            onTodayClick = ::resetToToday
+        )
+
+        // 3. Compact Equal-Width Segmented View Selector (Month | Week | Day)
+        PlannerSegmentedControl(
+            selectedMode = viewMode,
+            reducedMotion = reducedMotion,
+            onSelectMode = { mode ->
+                viewModeName = mode.name
+                if (mode == PlannerViewMode.MONTH) anchorMonth = YearMonth.from(selectedDate)
+                if (mode == PlannerViewMode.WEEK) {
+                    anchorWeekStart = startOfWeek(selectedDate, weekStartsOn)
+                }
+            }
+        )
+
+        // 4. Calendar Content (Month, Week, Day)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = colors.surfacePrimary,
+            border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.75f)),
+            shadowElevation = 0.5.dp
+        ) {
+            Box(modifier = Modifier.padding(14.dp)) {
+                AnimatedContent(
+                    targetState = calendarPage,
+                    transitionSpec = {
+                        val slideSpec = DayloopMotion.spec<IntOffset>(
+                            DayloopMotion.MediumDuration,
+                            reducedMotion
+                        )
+                        val fadeSpec = DayloopMotion.spec<Float>(
+                            DayloopMotion.MediumDuration,
+                            reducedMotion
+                        )
+                        if (
+                            initialState.mode == targetState.mode &&
+                            initialState.anchorDate != targetState.anchorDate
+                        ) {
+                            val direction = if (
+                                targetState.anchorDate.isAfter(initialState.anchorDate)
+                            ) 1 else -1
+                            (
+                                slideInHorizontally(slideSpec) { direction * it / 12 } +
+                                    fadeIn(fadeSpec)
+                                ) togetherWith (
+                                slideOutHorizontally(slideSpec) { -direction * it / 12 } +
+                                    fadeOut(fadeSpec)
+                                )
+                        } else {
+                            fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
+                                fadeOut(DayloopMotion.fastSpec(reducedMotion))
+                        }
+                    },
+                    label = "planner_view_transition"
+                ) { page ->
+                    when (page.mode) {
+                        PlannerViewMode.MONTH -> {
+                            MonthCalendarView(
+                                anchorMonth = YearMonth.from(page.anchorDate),
+                                selectedDate = selectedDate,
+                                today = today,
+                                tasks = allTasks,
+                                weekStartsOn = weekStartsOn,
+                                reducedMotion = reducedMotion,
+                                onSelectDate = ::selectDate
+                            )
+                        }
+                        PlannerViewMode.WEEK -> {
+                            WeekCalendarView(
+                                anchorWeekStart = page.anchorDate,
+                                selectedDate = selectedDate,
+                                today = today,
+                                tasks = allTasks,
+                                reducedMotion = reducedMotion,
+                                onSelectDate = ::selectDate
+                            )
+                        }
+                        PlannerViewMode.DAY -> {
+                            DayCalendarView(
+                                selectedDate = page.anchorDate,
+                                today = today,
+                                tasks = allTasks,
+                                weekStartsOn = weekStartsOn,
+                                reducedMotion = reducedMotion,
+                                onSelectDate = ::selectDate
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = colors.divider)
+
+        // 5 & 6. Selected Date & Daily Agenda Section
+        DailyAgendaSection(
+            selectedDate = selectedDate,
+            today = today,
+            tasks = agendaTasks,
+            onAddTask = {
+                editingTask = TaskItem(title = "", plannedDate = selectedDate)
+                isEditorOpen = true
+            },
+            onOpenTaskDetail = { task ->
+                selectedTaskId = task.id
+            },
+            onToggleTask = tasksState::toggleTaskCompletion,
+            onRescheduleTask = { task ->
+                rescheduleTaskTarget = task
+            }
+        )
+    }
+
+    // Task Editor Sheet for creation & editing
+    if (isEditorOpen) {
+        TaskEditorSheet(
+            existingTask = editingTask?.takeIf { it.title.isNotBlank() },
+            onSave = { saved, reminders ->
+                val taskToSave = if (
+                    editingTask == null || editingTask?.title?.isBlank() == true
+                ) {
+                    if (saved.plannedDate == null) saved.copy(plannedDate = selectedDate) else saved
+                } else saved
+                tasksState.saveTask(taskToSave, reminders)
+            },
+            onLoadReminders = tasksState::getTaskReminders,
+            onDismiss = {
+                isEditorOpen = false
+                editingTask = null
+            }
+        )
+    }
+
+    // Task Detail Sheet
+    val currentSelectedTask = tasksState.findTask(selectedTaskId)
+    if (currentSelectedTask != null) {
+        TaskDetailSheet(
+            task = currentSelectedTask,
+            onStatusChange = { newStatus -> tasksState.updateTaskStatus(currentSelectedTask.id, newStatus) },
+            onToggleSubtask = { subId -> tasksState.toggleSubtask(currentSelectedTask.id, subId) },
+            onEditClick = {
+                editingTask = currentSelectedTask
+                selectedTaskId = null
+                isEditorOpen = true
+            },
+            onDeleteConfirm = {
+                tasksState.deleteTask(currentSelectedTask.id)
+                selectedTaskId = null
+            },
+            onDismiss = { selectedTaskId = null }
+        )
+    }
+
+    rescheduleTaskTarget?.let { taskToReschedule ->
+        DayloopDatePickerDialog(
+            title = "Reschedule task",
+            selectedDate = taskToReschedule.plannedDate,
+            confirmLabel = "Reschedule",
+            allowClear = true,
+            onConfirm = { pickedDate ->
+                tasksState.updateTask(taskToReschedule.copy(plannedDate = pickedDate))
+                if (pickedDate != null) selectDate(pickedDate)
+                rescheduleTaskTarget = null
+            },
+            onDismiss = { rescheduleTaskTarget = null }
+        )
+
+    }
+}
+
+/**
+ * Compact, equal-width segmented control (Month | Week | Day)
+ * featuring a smooth Forest Green (#27865B) sliding selection pill.
+ */
+@Composable
+private fun PlannerSegmentedControl(
+    selectedMode: PlannerViewMode,
+    reducedMotion: Boolean,
+    onSelectMode: (PlannerViewMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = DayloopTheme.colors
+    val modes = PlannerViewMode.entries
+    val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
+    val activeFg = if (colors.isDark) PineGreen else Color.White
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceSecondary
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp)
+                .height(36.dp)
+        ) {
+            val segmentWidth = maxWidth / modes.size
+            val offsetX by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex,
+                animationSpec = DayloopMotion.spec(DayloopMotion.MediumDuration, reducedMotion),
+                label = "planner_mode_offset"
+            )
+
+            // Forest Green sliding indicator pill
+            Box(
+                modifier = Modifier
+                    .offset(x = offsetX)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(ForestGreen)
+            )
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                modes.forEach { mode ->
+                    val isSelected = mode == selectedMode
+                    val fg by animateColorAsState(
+                        targetValue = if (isSelected) activeFg else colors.textSecondary,
+                        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+                        label = "planner_mode_fg"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(role = Role.Tab) { onSelectMode(mode) }
+                            .semantics { this.selected = isSelected },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = fg,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact calendar navigation header showing Month & Year, Previous / Next chevrons,
+ * and a compact Today button shortcut.
+ */
+@Composable
+private fun PlannerNavigationHeader(
+    viewMode: PlannerViewMode,
+    anchorMonth: YearMonth,
+    anchorWeekStart: LocalDate,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    dateFormat: DateDisplayFormat,
+    onPrevClick: () -> Unit,
+    onNextClick: () -> Unit,
+    onTodayClick: () -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val labelText = when (viewMode) {
+        PlannerViewMode.MONTH -> anchorMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+        PlannerViewMode.WEEK -> DayloopDateTimeFormatter.formatDateRange(
+            anchorWeekStart,
+            anchorWeekStart.plusDays(6),
+            dateFormat
+        )
+        PlannerViewMode.DAY -> DayloopDateTimeFormatter.formatDate(
+            selectedDate,
+            dateFormat,
+            includeWeekday = true
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Date Navigation Chevrons & Label
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceSecondary)
+                    .clickable(onClick = onPrevClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "‹",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                    color = colors.textPrimary
+                )
+            }
+
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceSecondary)
+                    .clickable(onClick = onNextClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                    color = colors.textPrimary
+                )
+            }
+        }
+
+        // Compact Today Shortcut Button
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (selectedDate == today) colors.surfaceTinted else colors.surfaceSecondary,
+            border = BorderStroke(1.dp, if (selectedDate == today) colors.brandPrimary.copy(alpha = 0.4f) else colors.borderSubtle),
+            modifier = Modifier
+                .height(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onTodayClick)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(colors.brandPrimary)
+                )
+                Text(
+                    text = "Today",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.brandPrimaryText
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthCalendarView(
+    anchorMonth: YearMonth,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    tasks: List<TaskItem>,
+    weekStartsOn: DayOfWeek,
+    reducedMotion: Boolean,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val locale = Locale.getDefault()
+    val daysOfWeek = remember(weekStartsOn, locale) {
+        (0..6).map { offset ->
+            weekStartsOn.plus(offset.toLong()).getDisplayName(
+                java.time.format.TextStyle.SHORT,
+                locale
+            ).replaceFirstChar { it.titlecase(locale) }
+        }
+    }
+
+    val firstDayOfMonth = anchorMonth.atDay(1)
+    val daysInMonth = anchorMonth.lengthOfMonth()
+    val firstDayOfWeekOffset =
+        (firstDayOfMonth.dayOfWeek.value - weekStartsOn.value + 7) % 7
+
+    val totalCells = ((firstDayOfWeekOffset + daysInMonth + 6) / 7) * 7
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Weekday Labels Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            daysOfWeek.forEach { dayName ->
+                Text(
+                    text = dayName,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Calendar Grid
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val rows = totalCells / 7
+            for (row in 0 until rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    for (col in 0 until 7) {
+                        val cellIndex = row * 7 + col
+                        val dayNumber = cellIndex - firstDayOfWeekOffset + 1
+                        val date = if (dayNumber in 1..daysInMonth) {
+                            anchorMonth.atDay(dayNumber)
+                        } else null
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (date != null) {
+                                val isSelected = date == selectedDate
+                                val isToday = date == today
+                                val hasPlanned = tasks.any { it.plannedDate == date && !it.isCompleted }
+                                val hasDeadline = tasks.any { it.deadline == date && !it.isCompleted }
+
+                                CalendarDayCell(
+                                    dayNumber = dayNumber,
+                                    isSelected = isSelected,
+                                    isToday = isToday,
+                                    hasPlanned = hasPlanned,
+                                    hasDeadline = hasDeadline,
+                                    reducedMotion = reducedMotion,
+                                    onClick = { onSelectDate(date) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekCalendarView(
+    anchorWeekStart: LocalDate,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    tasks: List<TaskItem>,
+    reducedMotion: Boolean,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    val weekDays = remember(anchorWeekStart) {
+        (0..6).map { anchorWeekStart.plusDays(it.toLong()) }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        weekDays.forEach { date ->
+            val isSelected = date == selectedDate
+            val isToday = date == today
+            val hasPlanned = tasks.any { it.plannedDate == date && !it.isCompleted }
+            val hasDeadline = tasks.any { it.deadline == date && !it.isCompleted }
+
+            WeekDayCard(
+                date = date,
+                isSelected = isSelected,
+                isToday = isToday,
+                hasPlanned = hasPlanned,
+                hasDeadline = hasDeadline,
+                reducedMotion = reducedMotion,
+                onClick = { onSelectDate(date) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DayCalendarView(
+    selectedDate: LocalDate,
+    today: LocalDate,
+    tasks: List<TaskItem>,
+    weekStartsOn: DayOfWeek,
+    reducedMotion: Boolean,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val weekStart = remember(selectedDate, weekStartsOn) {
+        startOfWeek(selectedDate, weekStartsOn)
+    }
+    val weekDays = remember(weekStart) { (0..6).map { weekStart.plusDays(it.toLong()) } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Horizontal mini day strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            weekDays.forEach { date ->
+                val isSelected = date == selectedDate
+                val isToday = date == today
+                val hasPlanned = tasks.any { it.plannedDate == date && !it.isCompleted }
+                val hasDeadline = tasks.any { it.deadline == date && !it.isCompleted }
+
+                WeekDayCard(
+                    date = date,
+                    isSelected = isSelected,
+                    isToday = isToday,
+                    hasPlanned = hasPlanned,
+                    hasDeadline = hasDeadline,
+                    reducedMotion = reducedMotion,
+                    onClick = { onSelectDate(date) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Focus card for the day
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surfaceSecondary
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (selectedDate == today) "Today's Schedule Focus" else "Focus Schedule",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        text = DayloopDateTimeFormatter.formatDate(
+                            selectedDate,
+                            LocalDayloopUserPreferences.current.dateFormat,
+                            includeWeekday = true
+                        ),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.textPrimary
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surfaceTinted
+                ) {
+                    Text(
+                        text = "${tasks.count { it.plannedDate == selectedDate || it.deadline == selectedDate }} tasks",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.brandPrimaryText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarDayCell(
+    dayNumber: Int,
+    isSelected: Boolean,
+    isToday: Boolean,
+    hasPlanned: Boolean,
+    hasDeadline: Boolean,
+    reducedMotion: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val bg by animateColorAsState(
+        targetValue = when {
+            isSelected -> ForestGreen
+            isToday -> colors.surfaceTinted
+            else -> Color.Transparent
+        },
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "cell_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = when {
+            isSelected && colors.isDark -> PineGreen
+            isSelected -> Color.White
+            isToday -> colors.brandPrimaryText
+            else -> colors.textPrimary
+        },
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "cell_fg"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "$dayNumber",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                fontFeatureSettings = "tnum"
+            ),
+            color = fg
+        )
+
+        // Subtle indicator dots for Planned & Deadline tasks
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 2.dp)
+        ) {
+            if (hasPlanned) {
+                Box(
+                    modifier = Modifier
+                        .size(3.5.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) fg else colors.brandPrimary)
+                )
+            }
+            if (hasDeadline) {
+                Box(
+                    modifier = Modifier
+                        .size(3.5.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) fg else colors.priorityHigh)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekDayCard(
+    date: LocalDate,
+    isSelected: Boolean,
+    isToday: Boolean,
+    hasPlanned: Boolean,
+    hasDeadline: Boolean,
+    reducedMotion: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = DayloopTheme.colors
+    val bg by animateColorAsState(
+        targetValue = when {
+            isSelected -> ForestGreen
+            isToday -> colors.surfaceTinted
+            else -> colors.surfaceSecondary
+        },
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "week_card_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = when {
+            isSelected && colors.isDark -> PineGreen
+            isSelected -> Color.White
+            isToday -> colors.brandPrimaryText
+            else -> colors.textPrimary
+        },
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "week_card_fg"
+    )
+
+    Surface(
+        modifier = modifier
+            .height(60.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        border = if (isToday && !isSelected) BorderStroke(1.dp, colors.brandPrimary.copy(alpha = 0.5f)) else null
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = date.format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = if (isSelected) fg.copy(alpha = 0.9f) else colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = "${date.dayOfMonth}",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.5.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = fg
+            )
+
+            // Task indicators
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
+                if (hasPlanned) {
+                    Box(
+                        modifier = Modifier
+                            .size(3.5.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) fg else colors.brandPrimary)
+                    )
+                }
+                if (hasDeadline) {
+                    Box(
+                        modifier = Modifier
+                            .size(3.5.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) fg else colors.priorityHigh)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyAgendaSection(
+    selectedDate: LocalDate,
+    today: LocalDate,
+    tasks: List<TaskItem>,
+    onAddTask: () -> Unit,
+    onOpenTaskDetail: (TaskItem) -> Unit,
+    onToggleTask: (String) -> Unit,
+    onRescheduleTask: (TaskItem) -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val formattedDate = formatRelativeDate(
+        selectedDate,
+        today,
+        LocalDayloopUserPreferences.current.dateFormat
+    )
+    val isPastDate = selectedDate.isBefore(today)
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Agenda Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Agenda • $formattedDate",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = if (tasks.isNotEmpty()) {
+                        "${tasks.size} task${if (tasks.size > 1) "s" else ""} scheduled"
+                    } else if (isPastDate) {
+                        "No tasks recorded"
+                    } else {
+                        "No tasks scheduled"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary
+                )
+            }
+
+            // Quick Add Task Button only for Today or Future dates
+            if (!isPastDate) {
+                Button(
+                    onClick = onAddTask,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ForestGreen,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = DayloopIcons.Plus,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Add task",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Agenda List or Polished Empty State
+        if (tasks.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tasks.forEach { task ->
+                    androidx.compose.runtime.key(task.id) {
+                        AgendaTaskRow(
+                            task = task,
+                            selectedDate = selectedDate,
+                            onOpenDetail = { onOpenTaskDetail(task) },
+                            onToggleComplete = { onToggleTask(task.id) },
+                            onReschedule = { onRescheduleTask(task) }
+                        )
+                    }
+                }
+            }
+        } else {
+            // Polished empty state
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surfaceSecondary,
+                border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.6f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceTinted),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = DayloopIcons.Planner,
+                            contentDescription = null,
+                            tint = colors.brandPrimaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (isPastDate) "No tasks recorded for $formattedDate" else "No tasks for $formattedDate",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.textPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = if (isPastDate) "No scheduled tasks were logged on this date." else "Plan your focus schedule or take time to recharge.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    if (!isPastDate) {
+                        Button(
+                            onClick = onAddTask,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ForestGreen,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                        ) {
+                            Text(
+                                text = "+ Add task for $formattedDate",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AgendaTaskRow(
+    task: TaskItem,
+    selectedDate: LocalDate,
+    onOpenDetail: () -> Unit,
+    onToggleComplete: () -> Unit,
+    onReschedule: () -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val reducedMotion = rememberReducedMotion()
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val isPlannedToday = task.plannedDate == selectedDate
+    val isDeadlineToday = task.deadline == selectedDate
+    val isOverdue = isDeadlineOverdue(task.deadline, task.isCompleted)
+
+    val containerColor by animateColorAsState(
+        targetValue = if (task.isCompleted) colors.completedSurface else colors.surfacePrimary,
+        animationSpec = DayloopMotion.spec(DayloopMotion.MediumDuration, reducedMotion),
+        label = "agenda_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            task.isCompleted -> colors.borderSubtle.copy(alpha = 0.45f)
+            isOverdue -> colors.priorityUrgent.copy(alpha = 0.45f)
+            task.priority == TaskPriority.URGENT -> colors.priorityUrgent.copy(alpha = 0.42f)
+            else -> colors.borderSubtle.copy(alpha = 0.85f)
+        },
+        animationSpec = DayloopMotion.spec(DayloopMotion.MediumDuration, reducedMotion),
+        label = "agenda_border"
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenDetail)
+                .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Checkbox indicator
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(if (task.isCompleted) colors.brandPrimary else colors.surfaceSecondary)
+                    .clickable(onClick = onToggleComplete),
+                contentAlignment = Alignment.Center
+            ) {
+                if (task.isCompleted) {
+                    Icon(
+                        imageVector = DayloopIcons.Check,
+                        contentDescription = "Mark in-progress",
+                        tint = if (colors.isDark) PineGreen else Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(task.priority.dotColor())
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (task.isCompleted) FontWeight.Normal else FontWeight.SemiBold,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    color = if (task.isCompleted) colors.textSecondary else colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // Distinct Badges: Planned Date vs Deadline
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "${task.durationMinutes} min",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.textSecondary
+                    )
+
+                    // Priority Badge
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = task.priority.containerColor()
+                    ) {
+                        Text(
+                            text = task.priority.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = task.priority.textColor(),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    // Independent Planned Date Badge
+                    if (task.plannedDate != null && isPlannedToday) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = colors.surfaceTinted
+                        ) {
+                            Text(
+                                text = "Planned today",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = colors.brandPrimaryText,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    // Independent Deadline Badge (Distinct color and styling)
+                    if (task.deadline != null) {
+                        val deadlineText = when {
+                            isOverdue -> "Overdue (${formatRelativeDate(
+                                task.deadline,
+                                dateFormat = LocalDayloopUserPreferences.current.dateFormat
+                            )})"
+                            isDeadlineToday -> "Due Today"
+                            else -> "Due ${formatRelativeDate(
+                                task.deadline,
+                                dateFormat = LocalDayloopUserPreferences.current.dateFormat
+                            )}"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isOverdue) colors.priorityUrgentContainer else colors.priorityHighContainer
+                        ) {
+                            Text(
+                                text = deadlineText,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (isOverdue) colors.priorityUrgentContent else colors.priorityHighContent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Quick Reschedule action menu
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { menuExpanded = true }
+                        .semantics { contentDescription = "Task options" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = DayloopIcons.Sort,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = colors.surfacePrimary
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = DayloopIcons.CalendarSmall,
+                                    contentDescription = null,
+                                    tint = colors.brandPrimaryText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Reschedule task…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textPrimary
+                                )
+                            }
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onReschedule()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun startOfWeek(date: LocalDate, weekStartsOn: DayOfWeek): LocalDate {
+    val daysFromWeekStart = (date.dayOfWeek.value - weekStartsOn.value + 7) % 7
+    return date.minusDays(daysFromWeekStart.toLong())
+}
+
+@Preview(name = "Planner Screen (Light)")
+@Composable
+private fun PlannerScreenLightPreview() {
+    DAYLOOPTheme(darkTheme = false) {
+        Surface(color = DayloopTheme.colors.background) {
+            PlannerScreen(
+                tasksState = DayloopTasksStateHolder(),
+                topPadding = 24.dp,
+                bottomClearance = 80.dp
+            )
+        }
+    }
+}
+
+@Preview(name = "Planner Screen (Dark)")
+@Composable
+private fun PlannerScreenDarkPreview() {
+    DAYLOOPTheme(darkTheme = true) {
+        Surface(color = DayloopTheme.colors.background) {
+            PlannerScreen(
+                tasksState = DayloopTasksStateHolder(),
+                topPadding = 24.dp,
+                bottomClearance = 80.dp
+            )
+        }
+    }
+}
