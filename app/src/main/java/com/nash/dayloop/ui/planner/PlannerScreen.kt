@@ -109,6 +109,7 @@ fun PlannerScreen(
     tasksState: DayloopTasksStateHolder,
     topPadding: Dp,
     bottomClearance: Dp,
+    onTaskSaved: (isEditing: Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = DayloopTheme.colors
@@ -345,6 +346,7 @@ fun PlannerScreen(
                 tasksState.saveTask(taskToSave, reminders)
             },
             onLoadReminders = tasksState::getTaskReminders,
+            onTaskSaved = onTaskSaved,
             onDismiss = {
                 isEditorOpen = false
                 editingTask = null

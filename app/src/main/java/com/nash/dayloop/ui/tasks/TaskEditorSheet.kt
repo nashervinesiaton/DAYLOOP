@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -108,12 +109,12 @@ import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 private enum class DatePickerTarget { PLANNED, DEADLINE, REMINDER }
 private enum class TimePickerTarget { SCHEDULED, REMINDER }
@@ -126,14 +127,14 @@ fun TaskEditorSheet(
     existingTask: TaskItem?,
     onSave: suspend (TaskItem, List<TaskReminderDraft>) -> TaskReminderSaveResult,
     onDismiss: () -> Unit,
-    onLoadReminders: suspend (String) -> List<TaskReminderInput> = { emptyList() }
+    onLoadReminders: suspend (String) -> List<TaskReminderInput> = { emptyList() },
+    onTaskSaved: (isEditing: Boolean) -> Unit = {}
 ) {
     val colors = DayloopTheme.colors
     val context = LocalContext.current
     val userPreferences = LocalDayloopUserPreferences.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val reducedMotion = rememberReducedMotion()
     var activeDatePicker by remember { mutableStateOf<DatePickerTarget?>(null) }
     var activeTimePicker by remember { mutableStateOf<TimePickerTarget?>(null) }
     var reminderTypeDialog by remember { mutableStateOf(false) }
@@ -236,9 +237,9 @@ fun TaskEditorSheet(
             onSave = onSave,
             onSaveComplete = {
                 scope.launch {
-                    if (!reducedMotion) delay(240)
                     sheetState.hide()
                     onDismiss()
+                    onTaskSaved(existingTask != null)
                 }
             },
             onOpenExactAlarmSettings = {
@@ -435,6 +436,8 @@ internal fun TaskEditorContent(
     var reminderError by remember { mutableStateOf<String?>(null) }
     var showExactAlarmDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val submissionInProgress = remember { AtomicBoolean(false) }
+    val editorTaskId = remember { existingTask?.id ?: UUID.randomUUID().toString() }
 
     // Subtle entrance animation when form first opens (with Preview support)
     val isPreview = LocalInspectionMode.current
@@ -453,14 +456,16 @@ internal fun TaskEditorContent(
     )
 
     fun submitTask() {
+        if (!submissionInProgress.compareAndSet(false, true)) return
         val trimmedTitle = title.trim()
         if (trimmedTitle.isEmpty()) {
             showTitleError = true
+            submissionInProgress.set(false)
             return
         }
         val safeDuration = durationMinutes.coerceIn(1, 480)
         val task = TaskItem(
-            id = existingTask?.id ?: UUID.randomUUID().toString(),
+            id = editorTaskId,
             title = trimmedTitle,
             description = description.trim(),
             category = category.trim().ifEmpty { "General" },
@@ -478,12 +483,16 @@ internal fun TaskEditorContent(
         isSaving = true
         reminderError = null
         scope.launch {
+            var canSubmitAgain = true
             try {
                 when (val result = onSave(
                     task,
                     if (task.status == TaskStatus.COMPLETED) emptyList() else reminders
                 )) {
-                    TaskReminderSaveResult.Saved -> onSaveComplete()
+                    TaskReminderSaveResult.Saved -> {
+                        canSubmitAgain = false
+                        onSaveComplete()
+                    }
                     TaskReminderSaveResult.ExactAlarmPermissionRequired -> showExactAlarmDialog = true
                     is TaskReminderSaveResult.Invalid -> reminderError = result.message
                 }
@@ -492,6 +501,7 @@ internal fun TaskEditorContent(
                 reminderError = "Task changes could not be saved. Please try again."
             } finally {
                 isSaving = false
+                if (canSubmitAgain) submissionInProgress.set(false)
             }
         }
     }
@@ -810,13 +820,6 @@ internal fun TaskEditorContent(
                                 color = colors.brandPrimaryText
                             )
                         }
-                    }
-                    reminderError?.let { message ->
-                        Text(
-                            message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.priorityUrgentContent
-                        )
                     }
                 }
             }
@@ -1145,89 +1148,100 @@ internal fun TaskEditorContent(
 
         // Sticky Save footer featuring DAYLOOP Forest Green (#27865B)
         HorizontalDivider(color = colors.divider)
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(colors.surfacePrimary)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextButton(
-                onClick = onCancel,
-                enabled = !isSaving,
-                modifier = Modifier.height(48.dp)
-            ) {
+            reminderError?.let { message ->
                 Text(
-                    text = "Cancel",
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.labelLarge
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.priorityUrgentContent
                 )
             }
-
-            val saveInteraction = remember { MutableInteractionSource() }
-            val savePressed by saveInteraction.collectIsPressedAsState()
-            val saveScale by animateFloatAsState(
-                targetValue = if (savePressed) 0.97f else 1f,
-                animationSpec = DayloopMotion.fastSpec(reducedMotion),
-                label = "save_task_scale"
-            )
-
-            Button(
-                onClick = { if (!isSaving) submitTask() },
-                enabled = !isSaving,
-                interactionSource = saveInteraction,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .graphicsLayer {
-                        scaleX = saveScale
-                        scaleY = saveScale
-                    },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ForestGreen,
-                    contentColor = Color.White,
-                    disabledContainerColor = ForestGreen,
-                    disabledContentColor = Color.White
-                ),
-                elevation = ButtonDefaults.buttonElevation(
-                    defaultElevation = 0.dp,
-                    pressedElevation = 0.dp
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedContent(
-                    targetState = isSaving,
-                    transitionSpec = {
-                        fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
-                            fadeOut(DayloopMotion.fastSpec(reducedMotion))
-                    },
-                    label = "save_button_feedback"
-                ) { saving ->
-                    if (saving) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = DayloopIcons.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !isSaving,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                val saveInteraction = remember { MutableInteractionSource() }
+                val savePressed by saveInteraction.collectIsPressedAsState()
+                val saveScale by animateFloatAsState(
+                    targetValue = if (savePressed) 0.97f else 1f,
+                    animationSpec = DayloopMotion.fastSpec(reducedMotion),
+                    label = "save_task_scale"
+                )
+
+                Button(
+                    onClick = { submitTask() },
+                    enabled = !isSaving && !showExactAlarmDialog,
+                    interactionSource = saveInteraction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .graphicsLayer {
+                            scaleX = saveScale
+                            scaleY = saveScale
+                        },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ForestGreen,
+                        contentColor = Color.White,
+                        disabledContainerColor = ForestGreen,
+                        disabledContentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp
+                    )
+                ) {
+                    AnimatedContent(
+                        targetState = isSaving,
+                        transitionSpec = {
+                            fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
+                                fadeOut(DayloopMotion.fastSpec(reducedMotion))
+                        },
+                        label = "save_button_feedback"
+                    ) { saving ->
+                        if (saving) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(17.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = "Saving...",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                        } else {
                             Text(
-                                text = "Saved",
+                                text = if (isEditing) "Save changes" else "Save task",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold
                                 )
                             )
                         }
-                    } else {
-                        Text(
-                            text = if (isEditing) "Save changes" else "Save task",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
                     }
                 }
             }

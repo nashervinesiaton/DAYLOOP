@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,6 +95,7 @@ import java.time.LocalTime
 import java.io.IOException
 import android.util.Log
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 
 private val FloatingNavClearance = 112.dp
 
@@ -131,6 +134,7 @@ fun DayloopHomeScreen(
     var selectedFlowMinutes by rememberSaveable { mutableStateOf(initialState.selectedFlowMinutes) }
     var selectedFlowEnergy by remember { mutableStateOf(initialState.selectedFlowEnergy) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
     val context = LocalContext.current
     val notificationPreferences = remember(context) {
         NotificationPreferences(context.applicationContext)
@@ -219,7 +223,39 @@ fun DayloopHomeScreen(
         Scaffold(
             containerColor = colors.background,
             contentWindowInsets = WindowInsets.statusBars,
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(
+                        bottom = WindowInsets.navigationBars.asPaddingValues()
+                            .calculateBottomPadding() + FloatingNavClearance
+                    )
+                ) { data ->
+                    Snackbar(
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = colors.surfacePrimary,
+                        contentColor = colors.textPrimary
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = DayloopIcons.Check,
+                                contentDescription = null,
+                                tint = colors.brandPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = data.visuals.message,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                                )
+                            )
+                        }
+                    }
+                }
+            }
         ) { innerPadding ->
             val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val scrollBottomClearance = navBarBottomPadding + FloatingNavClearance
@@ -265,6 +301,17 @@ fun DayloopHomeScreen(
                             tasksState = tasksState,
                             topPadding = innerPadding.calculateTopPadding(),
                             bottomClearance = scrollBottomClearance,
+                            onTaskSaved = { isEditing ->
+                                snackbarScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (isEditing) {
+                                            "Task updated successfully."
+                                        } else {
+                                            "Task added successfully."
+                                        }
+                                    )
+                                }
+                            },
                             modifier = Modifier.consumeWindowInsets(innerPadding)
                         )
                     }
@@ -274,6 +321,17 @@ fun DayloopHomeScreen(
                             tasksState = tasksState,
                             topPadding = innerPadding.calculateTopPadding(),
                             bottomClearance = scrollBottomClearance,
+                            onTaskSaved = { isEditing ->
+                                snackbarScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (isEditing) {
+                                            "Task updated successfully."
+                                        } else {
+                                            "Task added successfully."
+                                        }
+                                    )
+                                }
+                            },
                             modifier = Modifier.consumeWindowInsets(innerPadding)
                         )
                     }

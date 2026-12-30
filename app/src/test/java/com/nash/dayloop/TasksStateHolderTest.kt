@@ -9,6 +9,7 @@ import com.nash.dayloop.ui.model.TaskSortOption
 import com.nash.dayloop.ui.model.TaskStatus
 import com.nash.dayloop.ui.model.TaskStatusFilter
 import com.nash.dayloop.ui.tasks.DayloopTasksStateHolder
+import com.nash.dayloop.data.reminders.TaskReminderSaveResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -16,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
 
 class TasksStateHolderTest {
 
@@ -75,6 +77,21 @@ class TasksStateHolderTest {
         holder.deleteTask("new-1")
         assertNull(holder.findTask("new-1"))
         assertTrue(holder.tasks.isEmpty())
+    }
+
+    @Test
+    fun savingSameNewTaskIdAgainUpdatesInsteadOfDuplicating() = runBlocking {
+        val holder = DayloopTasksStateHolder(emptyList())
+        val task = TaskItem(id = "new-task", title = "Write report")
+
+        assertEquals(TaskReminderSaveResult.Saved, holder.saveTask(task, emptyList()))
+        assertEquals(
+            TaskReminderSaveResult.Saved,
+            holder.saveTask(task.copy(title = "Write final report"), emptyList())
+        )
+
+        assertEquals(1, holder.tasks.size)
+        assertEquals("Write final report", holder.tasks.single().title)
     }
 
     @Test

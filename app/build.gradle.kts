@@ -1,7 +1,57 @@
+import java.io.File
+import java.io.IOException
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+val releaseSigningPropertiesFile = File(
+    System.getProperty("user.home"),
+    "dayloop-signing/keystore.properties"
+)
+if (!releaseSigningPropertiesFile.isFile) {
+    throw GradleException(
+        "Release signing properties file is missing: ${releaseSigningPropertiesFile.absolutePath}"
+    )
+}
+
+val releaseSigningProperties = Properties()
+try {
+    releaseSigningPropertiesFile.inputStream().use(releaseSigningProperties::load)
+} catch (exception: IOException) {
+    throw GradleException(
+        "Unable to read release signing properties file: ${releaseSigningPropertiesFile.absolutePath}",
+        exception
+    )
+}
+
+val requiredReleaseSigningProperties =
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val missingReleaseSigningProperties = requiredReleaseSigningProperties.filter { name ->
+    releaseSigningProperties.getProperty(name)?.isNotBlank() != true
+}
+if (missingReleaseSigningProperties.isNotEmpty()) {
+    throw GradleException(
+        "Release signing properties are incomplete in " +
+            "${releaseSigningPropertiesFile.absolutePath}; missing or blank: " +
+            missingReleaseSigningProperties.joinToString()
+    )
+}
+
+val configuredKeystorePath = releaseSigningProperties.getProperty("storeFile").trim()
+val releaseKeystoreFile = File(configuredKeystorePath).let { configuredFile ->
+    if (configuredFile.isAbsolute) configuredFile
+    else File(releaseSigningPropertiesFile.parentFile, configuredKeystorePath)
+}
+if (!releaseKeystoreFile.isFile) {
+    throw GradleException(
+        "Release keystore file specified by storeFile does not exist: " +
+            releaseKeystoreFile.absolutePath
+    )
 }
 
 ksp {
@@ -24,11 +74,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = releaseKeystoreFile
+            storePassword = releaseSigningProperties.getProperty("storePassword")
+            keyAlias = releaseSigningProperties.getProperty("keyAlias")
+            keyPassword = releaseSigningProperties.getProperty("keyPassword")
+            storeType = "PKCS12"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf("androidx.**")
             }
         }
     }

@@ -55,6 +55,7 @@ fun TasksScreen(
     tasksState: DayloopTasksStateHolder,
     topPadding: Dp,
     bottomClearance: Dp,
+    onTaskSaved: (isEditing: Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = DayloopTheme.colors
@@ -267,6 +268,7 @@ fun TasksScreen(
             existingTask = editingTask,
             onSave = tasksState::saveTask,
             onLoadReminders = tasksState::getTaskReminders,
+            onTaskSaved = onTaskSaved,
             onDismiss = {
                 isEditorOpen = false
                 editingTask = null
