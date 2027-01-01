@@ -1,93 +1,86 @@
-<p align="center">
-  <img src="app/src/main/res/drawable-nodpi/dayloop_icon_art.jpg" alt="DAYLOOP logo" width="160">
+ <p align="center">
+  <img src="app/src/main/res/drawable-nodpi/dayloop_icon_art.jpg" alt="DAYLOOP logo" width="150">
 </p>
 
 <h1 align="center">DAYLOOP</h1>
 
 <p align="center">
-  A thoughtful daily planner for turning priorities into steady progress.
+  <strong>A smarter way to get things done.</strong>
 </p>
 
-DAYLOOP is an Android productivity app for organizing tasks, planning your schedule, and reflecting on how your time is spent. It combines a calm, colorful interface with local-first task storage and flexible reminder controls.
+<p align="center">
+  Plan your day. Find your focus. Make steady progress.
+</p>
+
+---
+
+## About DAYLOOP
+
+DAYLOOP is a personal productivity and task management app designed to help you stay organized, manage your time, and make meaningful progress every day.
+
+More than just a to-do list, DAYLOOP brings together task planning, scheduling, focus sessions, reminders, and personal progress tracking in one place.
+
+Whether you're managing schoolwork, personal goals, or everyday responsibilities, DAYLOOP helps you turn your plans into action without making productivity feel overwhelming.
 
 ## Features
 
-- **Home dashboard** — See your day, task progress, and what to focus on next.
-- **Task management** — Create and edit tasks with categories, priorities, estimated durations, subtasks, energy, and scheduling flexibility.
-- **Planner** — Browse tasks by month, week, or day. Choose whether your week starts on Monday or Sunday.
-- **Flow Engine** — Get task suggestions based on available time, energy, priority, and deadlines.
-- **Focus sessions** — Start a focused work session for a task and record actual time spent.
-- **Reflection Loop** — Review completion, postponement, and duration history with weekly summaries.
-- **Reminders and deadline alerts** — Set task reminders independently from deadline alerts; eligible alerts can be restored after device events.
-- **Personal settings** — Choose Light, Dark, or System appearance, date and time formats, week start, and a default duration for new tasks.
-- **Local persistence** — Tasks and their activity history are stored on-device.
+### 🏡 Home Dashboard
+Get a clear overview of your day, track your progress, and see which tasks deserve your attention.
 
-## Tech stack
+### ✅ Smart Task Management
+Create and organize tasks with priorities, categories, deadlines, estimated durations, subtasks, and more.
 
-- Kotlin and Jetpack Compose
-- Room 3 with KSP
-- Coroutines and Flow
-- DataStore Preferences
-- Android AlarmManager and notification channels
+### 📅 Planner
+Plan ahead with Month, Week, and Day views. Keep track of upcoming tasks and organize your schedule your way.
 
-## Requirements
+### ⚡ Flow Engine
+Find your next task through suggestions that consider your available time, energy, priorities, and deadlines.
 
-- Android Studio with the Android SDK for API 37
-- JDK supported by the project’s Gradle wrapper
-- Android 8.0 (API 26) or newer to run the app
+### 🎯 Focus Sessions
+Stay focused on individual tasks and keep track of the actual time you spend working.
 
-The project uses Gradle 9.6.0, Android Gradle Plugin 9.5.3, and Kotlin 2.2.10. Dependency versions and aliases are maintained in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
+### 🌱 Reflection Loop
+Look back on your productivity through weekly summaries, task activity, completion patterns, and time tracking.
 
-## Build and run
+### 🔔 Reminders & Deadline Alerts
+Set flexible reminders for your tasks and receive alerts to help you stay on schedule.
 
-1. Clone the repository:
+### ⚙️ Personalization
+Customize your experience with Light, Dark, or System themes, preferred date and time formats, and other settings.
 
-   ```bash
-   git clone https://github.com/<YOUR-USERNAME>/DAYLOOP.git
-   cd DAYLOOP
-   ```
+### 📱 Offline-First Experience
+Your tasks and activity history are stored locally on your device, allowing you to manage your productivity without depending on an online account or backend service.
 
-   Replace `<YOUR-USERNAME>` with the GitHub account or organization that hosts the repository.
+## Built With
 
-2. Open the project in Android Studio and allow Gradle sync to finish.
+- **Kotlin**
+- **Jetpack Compose**
+- **Material 3**
+- **Room**
+- **DataStore**
+- **Kotlin Coroutines & Flow**
+- **Android AlarmManager**
 
-3. Select the `app` run configuration and launch it on a device or emulator running Android 8.0 or newer.
+## Project Information
 
-To build a debug APK from a terminal:
+| Detail | Description |
+|---|---|
+| Project | DAYLOOP |
+| Platform | Android |
+| Language | Kotlin |
+| UI Framework | Jetpack Compose |
+| Architecture | MVVM |
+| Storage | Local Room Database |
+| Minimum Android Version | Android 8.0 (API 26) |
 
-```bash
-# macOS / Linux
-./gradlew :app:assembleDebug
+## A Little About the Idea
 
-# Windows
-gradlew.bat :app:assembleDebug
-```
+DAYLOOP was created around a simple idea: productivity shouldn't just be about getting more things done. It should also be about understanding your time, building consistency, and making progress at your own pace.
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+**Plan with purpose. Focus on what matters. Keep moving forward.**
 
-## Run tests
+---
 
-```bash
-# Unit tests
-./gradlew :app:testDebugUnitTest
-
-# Instrumentation tests (requires a connected device or emulator)
-./gradlew :app:connectedDebugAndroidTest
-```
-
-On Windows, use `gradlew.bat` instead of `./gradlew`.
-
-## Project structure
-
-```text
-app/src/main/java/com/nash/dayloop/
-├── data/          Room database, repositories, settings, reminders, and reflection calculations
-├── notifications/ Notification channels, permissions, and notification delivery
-└── ui/            Compose screens, components, task state, and DAYLOOP theme
-```
-
-Task screens share a task state holder backed by `TaskRepository` and Room. Room exposes task and activity data through Flow; reminder and deadline-alert coordinators use the existing AlarmManager scheduling path. Appearance and personal preferences are stored separately with DataStore.
-
-## Permissions
-
-Android notification permission is requested when the user enables notifications. Exact-alarm access is subject to Android’s system settings and restrictions. Users can manage app notification channels and alarm access in Android Settings.
+<p align="center">
+  Made with care using Kotlin and Jetpack Compose.
+</p>
