@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -33,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -64,9 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import com.nash.dayloop.ui.components.DayloopIcons
 import com.nash.dayloop.ui.model.FlowEnergy
 import com.nash.dayloop.ui.model.TaskItem
+import com.nash.dayloop.ui.model.TaskStatus
 import com.nash.dayloop.ui.model.sampleDashboardTasks
 import com.nash.dayloop.ui.tasks.containerColor
 import com.nash.dayloop.ui.tasks.formatRelativeDate
@@ -76,6 +79,7 @@ import com.nash.dayloop.ui.theme.DAYLOOPTheme
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
+import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.theme.ForestGreen
 import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
@@ -126,6 +130,7 @@ fun FlowEngineSheet(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun FlowEngineContent(
     tasks: List<TaskItem>,
     initialMinutes: Int = 30,
@@ -138,7 +143,9 @@ internal fun FlowEngineContent(
 ) {
     val colors = DayloopTheme.colors
     val reducedMotion = rememberReducedMotion()
-    val dateFormat = LocalDayloopUserPreferences.current.dateFormat
+    val preferences = LocalDayloopUserPreferences.current
+    val dateFormat = preferences.dateFormat
+    val today = remember { LocalDate.now() }
 
     var availableMinutes by remember { mutableIntStateOf(initialMinutes) }
     var isCustomTime by remember { mutableStateOf(initialMinutes !in TimePresets) }
@@ -170,51 +177,14 @@ internal fun FlowEngineContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        // 1. Header: Clean Title & Supporting Text (No Sparkle Icons)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Find Your Next Task",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = "Tell us how much time and energy you have. We'll help you decide what to work on.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(end = 16.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceSecondary)
-                    .clickable(onClick = onDismiss)
-                    .semantics { contentDescription = "Close" },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = DayloopIcons.Close,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-
-        HorizontalDivider(color = colors.divider)
+        FlowEngineHeader(
+            openTaskCount = pendingTasks.size,
+            onDismiss = onDismiss
+        )
 
         if (pendingTasks.isEmpty()) {
             // Empty State: No unfinished tasks
@@ -287,15 +257,20 @@ internal fun FlowEngineContent(
                 }
             }
         } else {
-            // 2. Time Selection
+            FlowSessionContext(
+                availableMinutes = availableMinutes,
+                currentEnergy = currentEnergy
+            )
+
+            // Time selection
             FlowSection(
-                question = "How much time do you have?",
-                helperText = "Choose the time you can comfortably spend right now."
+                question = "Available time"
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TimePresets.forEach { minutes ->
                             val isSelected = !isCustomTime && availableMinutes == minutes
@@ -308,8 +283,7 @@ internal fun FlowEngineContent(
                                     availableMinutes = minutes
                                     recommendationIndex = 0
                                     hasRevealedResult = true
-                                },
-                                modifier = Modifier.weight(1f)
+                                }
                             )
                         }
                         TimeChoicePill(
@@ -321,8 +295,7 @@ internal fun FlowEngineContent(
                                 customTimeText = availableMinutes.toString()
                                 recommendationIndex = 0
                                 hasRevealedResult = true
-                            },
-                            modifier = Modifier.weight(1.2f)
+                            }
                         )
                     }
 
@@ -402,8 +375,8 @@ internal fun FlowEngineContent(
                 }
             }
 
-            // 3. Energy Selection
-            FlowSection(question = "How's your energy?") {
+            // Energy selection
+            FlowSection(question = "Your energy") {
                 EnergySelectionOptions(
                     selectedEnergy = currentEnergy,
                     reducedMotion = reducedMotion,
@@ -415,22 +388,40 @@ internal fun FlowEngineContent(
                 )
             }
 
-            // 4. Recommendation Result Card or Trigger
+            // Recommended task
             if (hasRevealedResult && currentRecommendation != null) {
-                val rec = currentRecommendation
-                val task = rec.task
-                val isOverdue = isDeadlineOverdue(task.deadline, task.isCompleted)
+                AnimatedContent(
+                    targetState = currentRecommendation,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(DayloopMotion.fastSpec(true)) togetherWith
+                                fadeOut(DayloopMotion.fastSpec(true))
+                        } else {
+                            (
+                                fadeIn(DayloopMotion.fastSpec()) +
+                                    slideInVertically(DayloopMotion.fastSpec()) { it / 10 }
+                                ) togetherWith (
+                                fadeOut(DayloopMotion.fastSpec()) +
+                                    slideOutVertically(DayloopMotion.fastSpec()) { -it / 10 }
+                                )
+                        }
+                    },
+                    label = "flow_recommendation_transition"
+                ) { rec ->
+                    val task = rec.task
+                    val isOverdue = isDeadlineOverdue(task.deadline, task.isCompleted, today)
+                    val isDueToday = task.deadline == today
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = colors.surfaceSecondary,
-                    border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.8f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = colors.surfacePrimary,
+                        border = BorderStroke(1.dp, colors.brandPrimary.copy(alpha = 0.32f))
                     ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
                         // Badge & Option Counter
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -442,7 +433,7 @@ internal fun FlowEngineContent(
                                 color = colors.surfaceTinted
                             ) {
                                 Text(
-                                    text = if (rec.isExactMatch) "Recommended Task" else "Closest Alternative",
+                                    text = if (rec.isExactMatch) "Best fit" else "Closest match",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
@@ -453,7 +444,7 @@ internal fun FlowEngineContent(
 
                             if (recommendations.size > 1) {
                                 Text(
-                                    text = "Option ${recommendationIndex + 1} of ${recommendations.size}",
+                                    text = "${recommendationIndex + 1} of ${recommendations.size}",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
@@ -491,7 +482,7 @@ internal fun FlowEngineContent(
                                         fontWeight = FontWeight.Medium
                                     ),
                                     color = colors.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
 
@@ -505,73 +496,109 @@ internal fun FlowEngineContent(
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = task.priority.textColor(),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
 
-                            if (task.plannedDate != null) {
+                            if (task.scheduledTime != null) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = colors.surfacePrimary
+                                    color = colors.surfaceTinted
                                 ) {
                                     Text(
-                                        text = "Planned ${formatRelativeDate(
-                                            task.plannedDate,
-                                            dateFormat = LocalDayloopUserPreferences.current.dateFormat
+                                        text = "At ${DayloopDateTimeFormatter.formatTime(
+                                            task.scheduledTime,
+                                            preferences.timeFormat
                                         )}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Medium
                                         ),
-                                        color = colors.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        color = colors.brandPrimaryText,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+
+                            if (task.status == TaskStatus.IN_PROGRESS) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = colors.surfaceTinted
+                                ) {
+                                    Text(
+                                        text = task.status.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = colors.brandPrimaryText,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
 
                             if (task.deadline != null) {
+                                val deadlineIsUrgent = isOverdue || isDueToday
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = if (isOverdue) colors.priorityUrgentContainer else colors.priorityHighContainer
+                                    color = if (deadlineIsUrgent) {
+                                        colors.priorityUrgentContainer
+                                    } else {
+                                        colors.priorityHighContainer
+                                    }
                                 ) {
                                     Text(
                                         text = if (isOverdue) {
-                                            "Overdue (${formatRelativeDate(
-                                                task.deadline,
-                                                dateFormat = LocalDayloopUserPreferences.current.dateFormat
-                                            )})"
+                                            "Overdue"
+                                        } else if (isDueToday) {
+                                            "Due today"
                                         } else {
                                             "Due ${formatRelativeDate(
                                                 task.deadline,
-                                                dateFormat = LocalDayloopUserPreferences.current.dateFormat
+                                                today,
+                                                dateFormat
                                             )}"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = if (isOverdue) colors.priorityUrgentContent else colors.priorityHighContent,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        color = if (deadlineIsUrgent) {
+                                            colors.priorityUrgentContent
+                                        } else {
+                                            colors.priorityHighContent
+                                        },
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
                         }
 
-                        // Recommendation Natural Explanation Box
+                        // Why this recommendation fits the current focus window.
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.surfaceTinted.copy(alpha = 0.7f)
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surfaceTinted
                         ) {
-                            Text(
-                                text = rec.explanation,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    lineHeight = 18.sp
-                                ),
-                                color = colors.brandPrimaryText,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = "Why it fits",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = colors.brandPrimaryText
+                                )
+                                Text(
+                                    text = rec.explanation,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        lineHeight = 18.sp
+                                    ),
+                                    color = colors.textPrimary
+                                )
+                            }
                         }
 
-                        // Simplified Action Hierarchy: Primary "Start Task", Secondary "See Another" & "View Details"
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Start the recommended focus session or explore another candidate.
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Button(
                                 onClick = {
                                     onStartFocusSession(task, availableMinutes)
@@ -579,7 +606,7 @@ internal fun FlowEngineContent(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
+                                    .height(44.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = ForestGreen,
@@ -597,7 +624,7 @@ internal fun FlowEngineContent(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Start Task",
+                                        text = "Start focus · $availableMinutes min",
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = FontWeight.Bold
                                         )
@@ -629,7 +656,7 @@ internal fun FlowEngineContent(
                                         modifier = Modifier.height(36.dp)
                                     ) {
                                         Text(
-                                            text = "See Another",
+                                            text = "Choose another",
                                             style = MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = FontWeight.Bold
                                             ),
@@ -640,6 +667,7 @@ internal fun FlowEngineContent(
                             }
                         }
                     }
+                }
                 }
             } else {
                 // No task matching selected inputs
@@ -677,30 +705,204 @@ internal fun FlowEngineContent(
 }
 
 @Composable
-private fun FlowSection(
-    question: String,
-    helperText: String? = null,
-    content: @Composable () -> Unit
+private fun FlowEngineHeader(
+    openTaskCount: Int,
+    onDismiss: () -> Unit
 ) {
     val colors = DayloopTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column {
-            Text(
-                text = question,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colors.textPrimary
-            )
-            if (helperText != null) {
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.flowSurfaceDeep
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.flowChipContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = DayloopIcons.Target,
+                        contentDescription = null,
+                        tint = colors.brandSage,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = "Flow Engine",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.brandSage
+                    )
+                    Text(
+                        text = "Find your focus",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp
+                        ),
+                        color = colors.flowContent
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.flowChipContainer)
+                        .clickable(role = Role.Button, onClick = onDismiss)
+                        .semantics { contentDescription = "Close Flow Engine" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = DayloopIcons.Close,
+                        contentDescription = null,
+                        tint = colors.flowContentMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
-                    text = helperText,
+                    text = "A next step matched to your time, energy and deadlines.",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary
+                    color = colors.flowContentMuted
+                )
+                Text(
+                    text = if (openTaskCount == 0) "All clear" else "$openTaskCount open",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colors.brandSage
                 )
             }
         }
-        Spacer(modifier = Modifier.height(2.dp))
+    }
+}
+
+@Composable
+private fun FlowSessionContext(
+    availableMinutes: Int,
+    currentEnergy: FlowEnergy
+) {
+    val colors = DayloopTheme.colors
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceSecondary
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Icon(
+                    imageVector = DayloopIcons.Clock,
+                    contentDescription = null,
+                    tint = colors.brandPrimaryText,
+                    modifier = Modifier.size(17.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "Available time",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        text = "$availableMinutes min",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textPrimary
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .width(1.dp)
+                    .height(32.dp)
+                    .background(colors.divider)
+            )
+
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Icon(
+                    imageVector = DayloopIcons.Bolt,
+                    contentDescription = null,
+                    tint = colors.accentYellow,
+                    modifier = Modifier.size(17.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "Energy",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        text = currentEnergy.label,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.textPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowSection(
+    question: String,
+    content: @Composable () -> Unit
+) {
+    val colors = DayloopTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = question,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.Bold
+            ),
+            color = colors.textPrimary
+        )
         content()
     }
 }
@@ -732,7 +934,7 @@ private fun TimeChoicePill(
     Box(
         modifier = modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { this.selected = selected },
@@ -746,7 +948,8 @@ private fun TimeChoicePill(
                 fontFeatureSettings = "tnum"
             ),
             color = fg,
-            maxLines = 1
+            maxLines = 1,
+            modifier = Modifier            .padding(horizontal = 4.dp)
         )
     }
 }
@@ -786,16 +989,16 @@ private fun EnergySelectionOptions(
 ) {
     val colors = DayloopTheme.colors
 
-    Column(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         FlowEnergy.entries.forEach { energy ->
             val isSelected = energy == selectedEnergy
             val description = when (energy) {
-                FlowEnergy.LOW -> "I need something light."
-                FlowEnergy.MEDIUM -> "I'm ready for a normal task."
-                FlowEnergy.HIGH -> "I'm ready for something challenging."
+                FlowEnergy.LOW -> "Light tasks"
+                FlowEnergy.MEDIUM -> "Steady tasks"
+                FlowEnergy.HIGH -> "A challenge"
             }
 
             val bg by animateColorAsState(
@@ -811,52 +1014,45 @@ private fun EnergySelectionOptions(
 
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
+                    .height(66.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectEnergy(energy) }
+                    .clickable(role = Role.RadioButton) { onSelectEnergy(energy) }
                     .semantics { this.selected = isSelected },
                 shape = RoundedCornerShape(12.dp),
                 color = bg,
                 border = BorderStroke(if (isSelected) 1.5.dp else 0.dp, border)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 5.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
+                    Spacer(
                         modifier = Modifier
-                            .size(16.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected) ForestGreen else colors.borderSubtle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                            )
-                        }
-                    }
+                            .background(if (isSelected) ForestGreen else colors.borderSubtle)
+                    )
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = energy.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                            ),
-                            color = if (isSelected) colors.brandPrimaryText else colors.textPrimary
-                        )
-                        Text(
-                            text = description,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = colors.textSecondary
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = energy.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                        ),
+                        color = if (isSelected) colors.brandPrimaryText else colors.textPrimary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

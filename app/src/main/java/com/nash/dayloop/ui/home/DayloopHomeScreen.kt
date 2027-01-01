@@ -462,6 +462,10 @@ fun DayloopHomeScreen(
                 selectedDetailTask = null
                 navigateTo(NavDestination.TASKS)
             },
+            onPlannedDateChange = { plannedDate ->
+                tasksState.updateTask(currentDetailTask.copy(plannedDate = plannedDate))
+            },
+            onLoadReminders = tasksState::getTaskReminders,
             onDeleteConfirm = {
                 tasksState.deleteTask(currentDetailTask.id)
                 selectedDetailTask = null

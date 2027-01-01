@@ -147,4 +147,47 @@ class TasksStateHolderTest {
         holder.updateSortOption(TaskSortOption.TITLE)
         assertEquals(listOf("1", "2", "3"), holder.filteredTasks().map { it.id })
     }
+
+    @Test
+    fun categoryFilter_matchesIgnoringCase_combinesWithStatus_andClears() {
+        val pastWorkTask = TaskItem(
+            id = "past-work",
+            title = "Review notes",
+            category = "Work",
+            plannedDate = LocalDate.of(2020, 1, 1),
+            status = TaskStatus.TODO
+        )
+        val futureWorkTask = TaskItem(
+            id = "future-work",
+            title = "Plan launch",
+            category = " work ",
+            plannedDate = LocalDate.of(2030, 1, 1),
+            status = TaskStatus.COMPLETED
+        )
+        val personalTask = TaskItem(
+            id = "personal",
+            title = "Pick up groceries",
+            category = "Personal"
+        )
+        val holder = DayloopTasksStateHolder(
+            listOf(pastWorkTask, futureWorkTask, personalTask)
+        )
+
+        holder.updateCategoryFilter("WORK")
+        assertEquals(
+            setOf("past-work", "future-work"),
+            holder.filteredTasks().map { it.id }.toSet()
+        )
+        assertTrue(holder.filterState.hasActiveFilters)
+
+        holder.updateStatusFilter(TaskStatusFilter.COMPLETED)
+        assertEquals(listOf("future-work"), holder.filteredTasks().map { it.id })
+
+        holder.clearFilters()
+        assertFalse(holder.filterState.hasActiveFilters)
+        assertEquals(
+            setOf("past-work", "future-work", "personal"),
+            holder.filteredTasks().map { it.id }.toSet()
+        )
+    }
 }

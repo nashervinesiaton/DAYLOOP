@@ -7,8 +7,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,18 +182,47 @@ fun FlowEngineCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Flow Engine",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = colors.flowContent
-                )
-                Text(
-                    text = if (pendingTaskCount == 0) "All clear" else "$pendingTaskCount ready",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.flowContentMuted
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.flowChipContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = DayloopIcons.Target,
+                            contentDescription = null,
+                            tint = colors.brandSage,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Text(
+                        text = "Flow Engine",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.flowContent
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.flowChipContainer)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = if (pendingTaskCount == 0) "All clear" else "$pendingTaskCount open",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.flowContentMuted
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,13 +243,25 @@ fun FlowEngineCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "$availableMinutes min · ${currentEnergy.label.lowercase()} energy",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = colors.brandSage
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FlowSettingChip(
+                        icon = DayloopIcons.Clock,
+                        label = "Available time",
+                        value = "$availableMinutes min",
+                        modifier = Modifier.weight(1f),
+                        onClick = onFindNextTaskClick
+                    )
+                    FlowSettingChip(
+                        icon = DayloopIcons.Bolt,
+                        label = "Energy",
+                        value = currentEnergy.label,
+                        modifier = Modifier.weight(1f),
+                        onClick = onFindNextTaskClick
+                    )
+                }
             }
 
             AnimatedContent(
@@ -235,65 +282,102 @@ fun FlowEngineCard(
                 },
                 label = "flow_hero_recommendation"
             ) { currentRecommendation ->
-                Column(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.flowChipContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        colors.flowContent.copy(alpha = 0.10f)
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .height(58.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(colors.brandSage)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Icon(
+                                imageVector = DayloopIcons.Target,
+                                contentDescription = null,
+                                tint = colors.brandSage,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(7.dp))
                             Text(
                                 text = if (currentRecommendation == null) {
-                                    "Ready when you are"
+                                    if (pendingTaskCount == 0) "Nothing in the queue" else "Your next match"
                                 } else {
                                     "Suggested next"
                                 },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.flowContentMuted
-                            )
-                            Text(
-                                text = currentRecommendation?.task?.title
-                                    ?: "Add a task to get a tailored recommendation.",
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                color = colors.flowContent,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                color = colors.flowContentMuted
                             )
+
                             currentRecommendation?.let { result ->
+                                Spacer(modifier = Modifier.weight(1f))
                                 Text(
-                                    text = "${result.task.durationMinutes} min · ${result.task.priority.label} priority",
+                                    text = if (result.isExactMatch) {
+                                        "Fits your time"
+                                    } else {
+                                        "${result.task.durationMinutes - availableMinutes} min over"
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.SemiBold
                                     ),
-                                    color = colors.brandSage
+                                    color = if (result.isExactMatch) {
+                                        colors.brandSage
+                                    } else {
+                                        colors.accentYellow
+                                    }
                                 )
                             }
                         }
-                    }
 
-                    currentRecommendation?.let { result ->
                         Text(
-                            text = result.explanation,
+                            text = currentRecommendation?.task?.title
+                                ?: if (pendingTaskCount == 0) {
+                                    "You're all caught up."
+                                } else {
+                                    "No task fits this focus window."
+                                },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.flowContent,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        currentRecommendation?.let { result ->
+                            Text(
+                                text = "${result.task.durationMinutes} min · ${result.task.priority.label} priority",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = colors.brandSage
+                            )
+                            Text(
+                                text = result.explanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.flowContentMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } ?: Text(
+                            text = if (pendingTaskCount == 0) {
+                                "Add a task when you're ready for a new focus."
+                            } else {
+                                "Try adjusting your time or energy to surface another fit."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.flowContentMuted,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 15.dp)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -319,20 +403,95 @@ fun FlowEngineCard(
                     pressedElevation = 0.dp
                 )
             ) {
-                Text(
-                    text = "Find my next task",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Icon(
-                    imageVector = DayloopIcons.ArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Find my next task",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Text(
+                            text = "Refresh your focus match",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.flowSurfaceDeep.copy(alpha = 0.82f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.flowSurfaceDeep.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = DayloopIcons.ArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun FlowSettingChip(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = DayloopTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.flowChipContainer)
+            .clickable(onClick = onClick, role = Role.Button)
+            .semantics {
+                contentDescription = "Adjust $label. Current value: $value."
+            }
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.brandSage,
+            modifier = Modifier.size(16.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.flowContentMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.flowContent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = DayloopIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.flowContentMuted,
+            modifier = Modifier.size(13.dp)
+        )
     }
 }
 

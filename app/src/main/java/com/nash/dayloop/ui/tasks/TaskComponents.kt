@@ -2,7 +2,6 @@ package com.nash.dayloop.ui.tasks
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,25 +11,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,6 +66,7 @@ import com.nash.dayloop.ui.model.TaskPriority
 import com.nash.dayloop.ui.model.TaskSortOption
 import com.nash.dayloop.ui.model.TaskStatus
 import com.nash.dayloop.ui.model.TaskStatusFilter
+import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
@@ -171,10 +170,6 @@ fun TasksSearchBar(
     }
 }
 
-/**
- * Fixed-width 4-option segmented status bar displaying All, To Do, In Progress,
- * and Completed simultaneously with a smoothly sliding Forest Green indicator.
- */
 @Composable
 fun TasksStatusFilterRow(
     selectedFilter: TaskStatusFilter,
@@ -185,97 +180,174 @@ fun TasksStatusFilterRow(
     val colors = DayloopTheme.colors
     val reducedMotion = rememberReducedMotion()
     val filters = TaskStatusFilter.entries
-    val selectedIndex = filters.indexOf(selectedFilter).coerceAtLeast(0)
-    val activeContentColor = if (colors.isDark) PineGreen else Color.White
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceSecondary,
-        border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.65f))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp)
-                .height(48.dp)
-        ) {
-            val segmentWidth = maxWidth / filters.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = segmentWidth * selectedIndex,
-                animationSpec = DayloopMotion.spec(
-                    durationMillis = DayloopMotion.MediumDuration,
-                    reducedMotion = reducedMotion
-                ),
-                label = "status_filter_indicator_offset"
+        filters.forEach { filter ->
+            val isSelected = filter == selectedFilter
+            val textColor = if (isSelected) {
+                if (colors.isDark) PineGreen else Color.White
+            } else {
+                colors.textPrimary
+            }
+            val count = counts[filter] ?: 0
+            val chipColor by animateColorAsState(
+                targetValue = if (isSelected) colors.brandPrimary else colors.surfacePrimary,
+                animationSpec = DayloopMotion.fastSpec(reducedMotion),
+                label = "status_filter_chip_${filter.name}"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) Color.Transparent else colors.borderSubtle,
+                animationSpec = DayloopMotion.fastSpec(reducedMotion),
+                label = "status_filter_border_${filter.name}"
             )
 
-            // Sliding Forest Green selected pill
             Surface(
+                onClick = { onFilterSelected(filter) },
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(segmentWidth)
-                    .fillMaxHeight(),
-                shape = RoundedCornerShape(12.dp),
-                color = colors.brandPrimary,
-                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
-            ) {}
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                filters.forEach { filter ->
-                    val isSelected = filter == selectedFilter
-                    val count = counts[filter] ?: 0
-                    val textColor by animateColorAsState(
-                        targetValue = if (isSelected) activeContentColor else colors.textPrimary,
-                        animationSpec = DayloopMotion.fastSpec(reducedMotion),
-                        label = "status_segment_text"
+                    .height(46.dp)
+                    .semantics { selected = isSelected },
+                shape = RoundedCornerShape(15.dp),
+                color = chipColor,
+                border = BorderStroke(1.dp, borderColor)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = filter.label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = textColor,
+                        maxLines = 1
                     )
-                    val countColor by animateColorAsState(
-                        targetValue = if (isSelected) activeContentColor.copy(alpha = 0.85f) else colors.textSecondary,
-                        animationSpec = DayloopMotion.fastSpec(reducedMotion),
-                        label = "status_segment_count"
+                    Text(
+                        text = "$count",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (isSelected) textColor.copy(alpha = 0.82f) else colors.textSecondary
                     )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Tab) { onFilterSelected(filter) }
-                            .semantics { selected = isSelected }
-                            .padding(horizontal = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = filter.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    lineHeight = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = textColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip
-                            )
-                            Text(
-                                text = "$count",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    lineHeight = 12.sp,
-                                    fontFeatureSettings = "tnum",
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                ),
-                                color = countColor,
-                                maxLines = 1
-                            )
-                        }
-                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun TasksCategoryFilterRow(
+    selectedCategory: String?,
+    categories: List<String>,
+    categoryCounts: Map<String, Int>,
+    totalCount: Int,
+    onCategorySelected: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = DayloopTheme.colors
+    val allSelected = selectedCategory == null
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "Categories",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = colors.textSecondary
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TaskCategoryFilterChip(
+                label = "All categories",
+                count = totalCount,
+                selected = allSelected,
+                onClick = { onCategorySelected(null) }
+            )
+            categories.forEach { category ->
+                TaskCategoryFilterChip(
+                    label = category,
+                    count = categoryCounts[category] ?: 0,
+                    selected = selectedCategory.equals(category, ignoreCase = true),
+                    onClick = { onCategorySelected(category) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskCategoryFilterChip(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = DayloopTheme.colors
+    val reducedMotion = rememberReducedMotion()
+    val backgroundColor by animateColorAsState(
+        targetValue = if (selected) colors.brandPrimary else colors.surfacePrimary,
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "category_filter_background_$label"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color.Transparent else colors.borderSubtle,
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "category_filter_border_$label"
+    )
+    val textColor = if (selected) {
+        if (colors.isDark) PineGreen else Color.White
+    } else {
+        colors.textPrimary
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .height(42.dp)
+            .semantics { this.selected = selected },
+        shape = RoundedCornerShape(14.dp),
+        color = backgroundColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = if (selected) textColor.copy(alpha = 0.82f) else colors.textSecondary
+            )
         }
     }
 }
@@ -473,6 +545,10 @@ fun ManageableTaskRow(
     val dotColor = task.priority.dotColor()
     val priorityText = task.priority.textColor()
     val overdue = isDeadlineOverdue(task.deadline, task.isCompleted)
+    val preferences = LocalDayloopUserPreferences.current
+    val scheduledTime = task.scheduledTime?.let {
+        DayloopDateTimeFormatter.formatTime(it, preferences.timeFormat)
+    }
 
     val containerColor by animateColorAsState(
         targetValue = if (task.isCompleted) colors.completedSurface else colors.surfacePrimary,
@@ -581,6 +657,42 @@ fun ManageableTaskRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (task.category.isNotBlank()) {
+                        Text(
+                            text = task.category,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(colors.surfaceTinted)
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.brandPrimaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    scheduledTime?.let { time ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = DayloopIcons.Clock,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = time,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = colors.textSecondary
+                            )
+                        }
+                        MetadataSeparator()
+                    }
                     Text(
                         text = "${task.durationMinutes} min",
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -624,7 +736,7 @@ fun ManageableTaskRow(
                             Text(
                                 text = "Plan: ${formatRelativeDate(
                                     task.plannedDate,
-                                    dateFormat = LocalDayloopUserPreferences.current.dateFormat
+                                        dateFormat = preferences.dateFormat
                                 )}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary
@@ -634,7 +746,7 @@ fun ManageableTaskRow(
                             Text(
                                 text = "Due: ${formatRelativeDate(
                                     task.deadline,
-                                    dateFormat = LocalDayloopUserPreferences.current.dateFormat
+                                    dateFormat = preferences.dateFormat
                                 )}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (overdue) FontWeight.Bold else FontWeight.Medium
@@ -723,58 +835,89 @@ fun TasksEmptyState(
     val colors = DayloopTheme.colors
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = colors.surfaceSecondary,
         border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.7f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.surfaceTinted,
-                modifier = Modifier.size(44.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(colors.surfaceTinted),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = if (hasActiveFilters) DayloopIcons.Search else DayloopIcons.Tasks,
                         contentDescription = null,
-                        tint = colors.brandPrimary,
-                        modifier = Modifier.size(20.dp)
+                        tint = colors.brandPrimaryText,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (hasActiveFilters) "No tasks match this view" else "A fresh start",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = if (hasActiveFilters) {
+                            "Broaden your search or clear the current filters."
+                        } else {
+                            "Add your first task and start shaping your day."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
                     )
                 }
             }
-            Text(
-                text = if (hasActiveFilters) "No matching tasks" else "No tasks yet",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.textPrimary
-            )
-            Text(
-                text = if (hasActiveFilters) {
-                    "Try adjusting your search or filters."
-                } else {
-                    "Create a task to plan your day."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Box(
+
+            Surface(
+                onClick = onActionClick,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.brandPrimary)
-                    .clickable(onClick = onActionClick)
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .fillMaxWidth()
+                    .height(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = if (hasActiveFilters) colors.surfaceTinted else colors.brandPrimary
             ) {
-                Text(
-                    text = if (hasActiveFilters) "Clear filters" else "Add task",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (colors.isDark) PineGreen else Color.White
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (!hasActiveFilters) {
+                        Icon(
+                            imageVector = DayloopIcons.Plus,
+                            contentDescription = null,
+                            tint = if (colors.isDark) PineGreen else Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                    }
+                    Text(
+                        text = if (hasActiveFilters) "Clear filters" else "Add task",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (hasActiveFilters) colors.brandPrimaryText else {
+                            if (colors.isDark) PineGreen else Color.White
+                        }
+                    )
+                }
             }
         }
     }

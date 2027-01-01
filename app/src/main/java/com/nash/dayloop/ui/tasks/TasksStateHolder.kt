@@ -43,12 +43,14 @@ import java.time.LocalDate
 data class TasksFilterState(
     val searchQuery: String = "",
     val statusFilter: TaskStatusFilter = TaskStatusFilter.ALL,
+    val categoryFilter: String? = null,
     val priorityFilter: TaskPriority? = null,
     val sortOption: TaskSortOption = TaskSortOption.PRIORITY
 ) {
     val hasActiveFilters: Boolean
         get() = searchQuery.isNotBlank() ||
             statusFilter != TaskStatusFilter.ALL ||
+            categoryFilter != null ||
             priorityFilter != null
 }
 
@@ -103,12 +105,14 @@ class DayloopTasksStateHolder(
             }
             val priorityMatches = filterState.priorityFilter == null ||
                 task.priority == filterState.priorityFilter
+            val categoryMatches = filterState.categoryFilter == null ||
+                task.category.trim().equals(filterState.categoryFilter, ignoreCase = true)
             val queryMatches = query.isEmpty() ||
                 task.title.lowercase().contains(query) ||
                 task.description.lowercase().contains(query) ||
                 task.category.lowercase().contains(query)
 
-            statusMatches && priorityMatches && queryMatches
+            statusMatches && priorityMatches && categoryMatches && queryMatches
         }
 
         val comparator = when (filterState.sortOption) {
@@ -137,6 +141,12 @@ class DayloopTasksStateHolder(
 
     fun updateStatusFilter(filter: TaskStatusFilter) {
         filterState = filterState.copy(statusFilter = filter)
+    }
+
+    fun updateCategoryFilter(category: String?) {
+        filterState = filterState.copy(
+            categoryFilter = category?.takeIf { it.isNotBlank() }
+        )
     }
 
     fun updatePriorityFilter(priority: TaskPriority?) {

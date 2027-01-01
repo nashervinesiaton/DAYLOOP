@@ -8,6 +8,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -63,6 +66,17 @@ fun TasksScreen(
     val filterState = tasksState.filterState
     val filteredTasks = tasksState.filteredTasks()
     val allTasks = tasksState.tasks
+    val categories = allTasks
+        .map { it.category.trim() }
+        .filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }
+        .sortedBy { it.lowercase() }
+    val categoryOptions = (categories + listOfNotNull(filterState.categoryFilter))
+        .distinctBy { it.lowercase() }
+        .sortedBy { it.lowercase() }
+    val categoryCounts = categoryOptions.associateWith { category ->
+        allTasks.count { it.category.trim().equals(category, ignoreCase = true) }
+    }
 
     val statusCounts = mapOf(
         TaskStatusFilter.ALL to allTasks.size,
@@ -98,74 +112,108 @@ fun TasksScreen(
     ) {
         // Screen header
         item(key = "tasks_header") {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "My Tasks",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.textPrimary
-                    )
-                    AnimatedContent(
-                        targetState = "$openCount open · $completedCount completed",
-                        transitionSpec = {
-                            fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
-                                fadeOut(DayloopMotion.fastSpec(reducedMotion))
-                        },
-                        label = "tasks_summary_transition"
-                    ) { summary ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFeatureSettings = "tnum"
+                            text = "My Tasks",
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontWeight = FontWeight.Bold
                             ),
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "All tasks, across every date.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Button(
+                        onClick = {
+                            editingTask = null
+                            isEditorOpen = true
+                        },
+                        interactionSource = newButtonInteraction,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.brandPrimary,
+                            contentColor = if (colors.isDark) PineGreen else Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 0.dp,
+                            pressedElevation = 0.dp
+                        ),
+                        modifier = Modifier
+                            .height(46.dp)
+                            .graphicsLayer {
+                                scaleX = newButtonScale
+                                scaleY = newButtonScale
+                            }
+                    ) {
+                        Icon(
+                            imageVector = DayloopIcons.Plus,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Add task",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            )
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Button(
-                    onClick = {
-                        editingTask = null
-                        isEditorOpen = true
-                    },
-                    interactionSource = newButtonInteraction,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.brandPrimary,
-                        contentColor = if (colors.isDark) PineGreen else Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                    elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 0.dp,
-                        pressedElevation = 0.dp
-                    ),
-                    modifier = Modifier
-                        .height(44.dp)
-                        .graphicsLayer {
-                            scaleX = newButtonScale
-                            scaleY = newButtonScale
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = DayloopIcons.Plus,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                    TaskCountMetric(
+                        count = allTasks.size,
+                        label = "total",
+                        valueColor = colors.textPrimary,
+                        reducedMotion = reducedMotion
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "New",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold
-                        )
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .width(1.dp)
+                            .height(34.dp)
+                            .background(colors.divider)
+                    )
+                    TaskCountMetric(
+                        count = openCount,
+                        label = "open",
+                        valueColor = colors.brandPrimaryText,
+                        reducedMotion = reducedMotion
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .width(1.dp)
+                            .height(34.dp)
+                            .background(colors.divider)
+                    )
+                    TaskCountMetric(
+                        count = completedCount,
+                        label = "completed",
+                        valueColor = colors.textSecondary,
+                        reducedMotion = reducedMotion
                     )
                 }
             }
@@ -186,6 +234,17 @@ fun TasksScreen(
                 selectedFilter = filterState.statusFilter,
                 counts = statusCounts,
                 onFilterSelected = tasksState::updateStatusFilter
+            )
+        }
+
+        // Category options come from tasks already in the shared task collection.
+        item(key = "tasks_category_filters") {
+            TasksCategoryFilterRow(
+                selectedCategory = filterState.categoryFilter,
+                categories = categoryOptions,
+                categoryCounts = categoryCounts,
+                totalCount = allTasks.size,
+                onCategorySelected = tasksState::updateCategoryFilter
             )
         }
 
@@ -254,6 +313,10 @@ fun TasksScreen(
                 selectedTaskId = null
                 isEditorOpen = true
             },
+            onPlannedDateChange = { plannedDate ->
+                tasksState.updateTask(selectedTask.copy(plannedDate = plannedDate))
+            },
+            onLoadReminders = tasksState::getTaskReminders,
             onDeleteConfirm = {
                 tasksState.deleteTask(selectedTask.id)
                 selectedTaskId = null
@@ -273,6 +336,39 @@ fun TasksScreen(
                 isEditorOpen = false
                 editingTask = null
             }
+        )
+    }
+}
+
+@Composable
+private fun TaskCountMetric(
+    count: Int,
+    label: String,
+    valueColor: Color,
+    reducedMotion: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        AnimatedContent(
+            targetState = count,
+            transitionSpec = {
+                fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
+                    fadeOut(DayloopMotion.fastSpec(reducedMotion))
+            },
+            label = "task_count_$label"
+        ) { currentCount ->
+            Text(
+                text = "$currentCount",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = valueColor
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = DayloopTheme.colors.textSecondary
         )
     }
 }
