@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,14 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -44,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +63,7 @@ import com.nash.dayloop.notifications.NotificationPermissionManager
 import com.nash.dayloop.data.settings.TimeDisplayFormat
 import com.nash.dayloop.data.settings.WeekStart
 import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.DayloopHeroHeader
 import com.nash.dayloop.ui.notifications.NotificationPermissionSection
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
@@ -198,41 +200,15 @@ fun SettingsScreen(
                     .padding(top = topPadding + 14.dp)
                     .padding(bottom = bottomClearance)
                     .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colors.textPrimary
-            )
-            Text(
-                text = stringResource(R.string.settings_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary
-            )
-        }
+        SettingsHero()
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_appearance),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = stringResource(R.string.settings_appearance_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary
-                )
-            }
+            SettingsSectionHeading(
+                title = stringResource(R.string.settings_appearance),
+                subtitle = stringResource(R.string.settings_appearance_description)
+            )
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -241,17 +217,41 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, colors.borderSubtle)
             ) {
                 Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AppThemeMode.entries.forEach { option ->
-                        ThemeModeOption(
-                            mode = option,
-                            selected = themeMode == option,
-                            reducedMotion = reducedMotion,
-                            onSelect = onThemeModeChange
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(colors.surfaceSecondary)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        listOf(
+                            AppThemeMode.LIGHT,
+                            AppThemeMode.DARK,
+                            AppThemeMode.SYSTEM
+                        ).forEach { option ->
+                            ThemeModeOption(
+                                mode = option,
+                                selected = themeMode == option,
+                                reducedMotion = reducedMotion,
+                                onSelect = onThemeModeChange,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
+                    Text(
+                        text = when (themeMode) {
+                            AppThemeMode.LIGHT -> stringResource(R.string.settings_theme_light_description)
+                            AppThemeMode.DARK -> stringResource(R.string.settings_theme_dark_description)
+                            AppThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system_description)
+                        } + " " + stringResource(R.string.settings_theme_saved_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                 }
             }
 
@@ -271,20 +271,10 @@ fun SettingsScreen(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_notifications),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = stringResource(R.string.settings_notifications_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary
-                )
-            }
+            SettingsSectionHeading(
+                title = stringResource(R.string.settings_notifications),
+                subtitle = stringResource(R.string.settings_notifications_description)
+            )
             NotificationPermissionSection(
                 onAvailabilityChanged = { notificationsAvailable = it },
                 onChannelAvailabilityChanged = { reminders, deadlines ->
@@ -338,11 +328,38 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsHero() {
+    DayloopHeroHeader(
+        title = stringResource(R.string.settings_title),
+        subtitle = stringResource(R.string.settings_subtitle),
+        icon = DayloopIcons.Settings
+    )
+}
+
+@Composable
+private fun SettingsSectionHeading(title: String, subtitle: String) {
+    val colors = DayloopTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = colors.textPrimary
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary
+        )
+    }
+}
+
+@Composable
 private fun ThemeModeOption(
     mode: AppThemeMode,
     selected: Boolean,
     reducedMotion: Boolean,
-    onSelect: (AppThemeMode) -> Unit
+    onSelect: (AppThemeMode) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = DayloopTheme.colors
     val background by animateColorAsState(
@@ -350,37 +367,28 @@ private fun ThemeModeOption(
         animationSpec = DayloopMotion.fastSpec(reducedMotion),
         label = "theme_option_background"
     )
-    val iconBackground by animateColorAsState(
-        targetValue = if (selected) colors.brandPrimary.copy(alpha = 0.14f) else colors.surfaceSecondary,
-        animationSpec = DayloopMotion.fastSpec(reducedMotion),
-        label = "theme_option_icon_background"
-    )
     val iconTint by animateColorAsState(
         targetValue = if (selected) colors.brandPrimaryText else colors.textSecondary,
         animationSpec = DayloopMotion.fastSpec(reducedMotion),
         label = "theme_option_icon_tint"
     )
-    val (label, description, icon) = when (mode) {
-        AppThemeMode.LIGHT -> Triple(
+    val (label, icon) = when (mode) {
+        AppThemeMode.LIGHT -> Pair(
             stringResource(R.string.settings_theme_light),
-            stringResource(R.string.settings_theme_light_description),
             DayloopIcons.Sun
         )
-        AppThemeMode.DARK -> Triple(
+        AppThemeMode.DARK -> Pair(
             stringResource(R.string.settings_theme_dark),
-            stringResource(R.string.settings_theme_dark_description),
             DayloopIcons.Moon
         )
-        AppThemeMode.SYSTEM -> Triple(
-            stringResource(R.string.settings_theme_system),
-            stringResource(R.string.settings_theme_system_description),
+        AppThemeMode.SYSTEM -> Pair(
+            stringResource(R.string.settings_theme_system_short),
             DayloopIcons.Monitor
         )
     }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.RadioButton) { onSelect(mode) }
             .semantics { this.selected = selected },
@@ -395,49 +403,25 @@ private fun ThemeModeOption(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = iconBackground
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-                    ),
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary
-                )
-            }
-            RadioButton(
-                selected = selected,
-                onClick = null,
-                colors = RadioButtonDefaults.colors(
-                    selectedColor = colors.brandPrimary,
-                    unselectedColor = colors.textTertiary
-                )
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) colors.textPrimary else colors.textSecondary,
+                maxLines = 1
             )
         }
     }
@@ -469,6 +453,7 @@ private fun PreferencesNavigationRow(
         SettingsNavigationRow(
             title = stringResource(R.string.settings_preferences),
             subtitle = summary,
+            icon = DayloopIcons.CalendarSmall,
             onClick = onClick
         )
         if (preferenceError) {
@@ -494,6 +479,7 @@ private fun AboutNavigationRow(onClick: () -> Unit) {
     SettingsNavigationRow(
         title = stringResource(R.string.settings_about),
         subtitle = summary,
+        icon = DayloopIcons.Sparkle,
         onClick = onClick
     )
 }
@@ -502,6 +488,7 @@ private fun AboutNavigationRow(onClick: () -> Unit) {
 private fun SettingsNavigationRow(
     title: String,
     subtitle: String,
+    icon: ImageVector,
     onClick: () -> Unit
 ) {
     val colors = DayloopTheme.colors
@@ -522,6 +509,20 @@ private fun SettingsNavigationRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.surfaceTinted
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colors.brandPrimaryText,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)

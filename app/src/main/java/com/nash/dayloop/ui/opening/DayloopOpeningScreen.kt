@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,7 +62,6 @@ fun DayloopOpeningScreen(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val reducedMotion = rememberReducedMotion()
     val latestOnOpen = rememberUpdatedState(onOpen)
     val swipeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
@@ -132,13 +130,15 @@ fun DayloopOpeningScreen(
         ),
         label = "opening_indicator_offset"
     )
+    val openingAccessibilityDescription =
+        stringResource(R.string.opening_screen_accessibility)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(OpeningCream)
             .semantics(mergeDescendants = true) {
-                contentDescription = context.getString(R.string.opening_screen_accessibility)
+                contentDescription = openingAccessibilityDescription
             }
             .clickable(
                 interactionSource = interactionSource,

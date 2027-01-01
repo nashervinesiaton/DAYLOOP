@@ -27,7 +27,9 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_dark_description">Deep forest surfaces for low-light use.</string>
     <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_system_short">System</string>
     <string name="settings_theme_system_description">Follow your device’s current appearance.</string>
+    <string name="settings_theme_saved_note">Theme changes save automatically on this device.</string>
     <string name="settings_theme_storage_error">Your appearance choice could not be saved. Check available storage and try again.</string>
     <string name="settings_preferences">Preferences</string>
     <string name="settings_preferences_description">Shape how DAYLOOP lays out your week and displays dates and times.</string>

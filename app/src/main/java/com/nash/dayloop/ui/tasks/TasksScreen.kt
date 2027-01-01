@@ -44,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.DayloopHeroHeader
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskStatus
 import com.nash.dayloop.ui.model.TaskStatusFilter
@@ -116,68 +117,48 @@ fun TasksScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "My Tasks",
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontWeight = FontWeight.Bold
+                DayloopHeroHeader(
+                    title = "My Tasks",
+                    subtitle = "All tasks, across every date.",
+                    trailingContent = {
+                        Button(
+                            onClick = {
+                                editingTask = null
+                                isEditorOpen = true
+                            },
+                            interactionSource = newButtonInteraction,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.brandPrimary,
+                                contentColor = if (colors.isDark) PineGreen else Color.White
                             ),
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = "All tasks, across every date.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Button(
-                        onClick = {
-                            editingTask = null
-                            isEditorOpen = true
-                        },
-                        interactionSource = newButtonInteraction,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.brandPrimary,
-                            contentColor = if (colors.isDark) PineGreen else Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = 0.dp,
-                            pressedElevation = 0.dp
-                        ),
-                        modifier = Modifier
-                            .height(46.dp)
-                            .graphicsLayer {
-                                scaleX = newButtonScale
-                                scaleY = newButtonScale
-                            }
-                    ) {
-                        Icon(
-                            imageVector = DayloopIcons.Plus,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Add task",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Bold
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 0.dp,
+                                pressedElevation = 0.dp
+                            ),
+                            modifier = Modifier
+                                .height(46.dp)
+                                .graphicsLayer {
+                                    scaleX = newButtonScale
+                                    scaleY = newButtonScale
+                                }
+                        ) {
+                            Icon(
+                                imageVector = DayloopIcons.Plus,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
-                        )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Add task",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
                     }
-                }
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

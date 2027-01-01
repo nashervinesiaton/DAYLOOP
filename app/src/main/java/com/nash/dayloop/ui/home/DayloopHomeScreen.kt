@@ -136,6 +136,7 @@ fun DayloopHomeScreen(
     var showCompletedTasks by rememberSaveable { mutableStateOf(initialState.showCompletedTasks) }
     var isFlowSheetOpen by remember { mutableStateOf(initialState.isFlowSheetOpen) }
     var isHomeEditorOpen by remember { mutableStateOf(false) }
+    var homeEditingTask by remember { mutableStateOf<TaskItem?>(null) }
     var selectedFlowMinutes by rememberSaveable { mutableStateOf(initialState.selectedFlowMinutes) }
     var selectedFlowEnergy by remember { mutableStateOf(initialState.selectedFlowEnergy) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -459,8 +460,9 @@ fun DayloopHomeScreen(
             onStatusChange = { newStatus -> tasksState.updateTaskStatus(currentDetailTask.id, newStatus) },
             onToggleSubtask = { subId -> tasksState.toggleSubtask(currentDetailTask.id, subId) },
             onEditClick = {
+                homeEditingTask = currentDetailTask
                 selectedDetailTask = null
-                navigateTo(NavDestination.TASKS)
+                isHomeEditorOpen = true
             },
             onPlannedDateChange = { plannedDate ->
                 tasksState.updateTask(currentDetailTask.copy(plannedDate = plannedDate))
@@ -476,7 +478,7 @@ fun DayloopHomeScreen(
 
     if (isHomeEditorOpen) {
         TaskEditorSheet(
-            existingTask = null,
+            existingTask = homeEditingTask,
             onSave = tasksState::saveTask,
             onLoadReminders = tasksState::getTaskReminders,
             onTaskSaved = { isEditing ->
@@ -486,7 +488,10 @@ fun DayloopHomeScreen(
                     )
                 }
             },
-            onDismiss = { isHomeEditorOpen = false }
+            onDismiss = {
+                isHomeEditorOpen = false
+                homeEditingTask = null
+            }
         )
     }
 }

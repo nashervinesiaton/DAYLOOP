@@ -133,6 +133,7 @@ fun NotificationPermissionSection(
         NotificationPermissionStatus.DISABLED_IN_SETTINGS ->
             stringResource(R.string.settings_open_notification_settings)
     }
+    val enableNotificationsLabel = stringResource(R.string.settings_enable_notifications)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -148,7 +149,7 @@ fun NotificationPermissionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
-                        contentDescription = context.getString(R.string.settings_enable_notifications)
+                        contentDescription = enableNotificationsLabel
                     },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -205,7 +206,7 @@ fun NotificationPermissionSection(
                         uncheckedBorderColor = colors.borderSubtle
                     ),
                     modifier = Modifier.semantics {
-                        contentDescription = context.getString(R.string.settings_enable_notifications)
+                        contentDescription = enableNotificationsLabel
                     }
                 )
             }

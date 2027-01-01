@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.DayloopHeroHeader
 import com.nash.dayloop.ui.components.DayloopDatePickerDialog
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskPriority
@@ -199,21 +200,11 @@ fun PlannerScreen(
             .padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Planner Title & Subtitle Header
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "Planner",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colors.textPrimary
-            )
-            Text(
-                text = "Time-block your day around deadlines and focus energy",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary
-            )
-        }
+        DayloopHeroHeader(
+            title = "Planner",
+            subtitle = "Time-block your day around deadlines and focus energy",
+            icon = DayloopIcons.Planner
+        )
 
         // 2. Compact Navigation Header (Month/Year display, prev/next arrows, Today button)
         PlannerNavigationHeader(

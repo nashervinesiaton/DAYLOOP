@@ -75,7 +75,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nash.dayloop.R
 import com.nash.dayloop.data.settings.DateDisplayFormat
 import com.nash.dayloop.data.settings.DayloopUserPreferences
@@ -638,33 +637,58 @@ private fun PreferencesHeader(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.settings_preferences),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.semantics { heading() }
-            )
-            Text(
-                text = stringResource(R.string.preferences_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary
-            )
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceSecondary
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.size(42.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    color = colors.surfaceTinted
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = DayloopIcons.CalendarSmall,
+                            contentDescription = null,
+                            tint = colors.brandPrimaryText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_preferences),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Text(
+                        text = stringResource(R.string.preferences_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun PreferenceSectionLabel(text: String) {
+    val colors = DayloopTheme.colors
     Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.15.sp
-        ),
-        color = DayloopTheme.colors.textSecondary,
+        text = text,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = colors.textPrimary,
         modifier = Modifier.semantics { heading() }
     )
 }

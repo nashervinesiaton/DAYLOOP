@@ -49,7 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -83,7 +83,7 @@ fun DayloopDatePickerDialog(
     allowClear: Boolean = false
 ) {
     val colors = DayloopTheme.colors
-    val locale = LocalContext.current.resources.configuration.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val preferences = LocalDayloopUserPreferences.current
     val reducedMotion = rememberReducedMotion()
     var visibleMonth by remember(selectedDate, today) {

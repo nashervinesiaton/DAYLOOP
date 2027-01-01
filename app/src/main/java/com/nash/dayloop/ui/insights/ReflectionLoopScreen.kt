@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -56,6 +58,7 @@ import com.nash.dayloop.data.ReflectionCalculator
 import com.nash.dayloop.data.ReflectionRepository
 import com.nash.dayloop.data.ReflectionWeekSummary
 import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.DayloopHeroHeader
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.theme.rememberReducedMotion
@@ -67,7 +70,9 @@ import java.time.LocalDate
 import java.time.format.TextStyle as DateTextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 @Composable
 fun ReflectionLoopScreen(
@@ -127,7 +132,7 @@ fun ReflectionLoopScreen(
             start = 20.dp,
             end = 20.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(19.dp)
     ) {
         item(key = "reflection_header") {
             ReflectionHeader(
@@ -244,18 +249,11 @@ private fun ReflectionHeader(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "Reflection Loop",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary
-            )
-            Text(
-                text = "Understand your progress. Find your rhythm.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary
-            )
-        }
+        DayloopHeroHeader(
+            title = "Reflection Loop",
+            subtitle = "Understand your progress. Find your rhythm.",
+            icon = DayloopIcons.Insights
+        )
 
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -402,60 +400,45 @@ private fun WeeklyOverview(summary: ReflectionWeekSummary, reducedMotion: Boolea
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                Text(
-                    text = "Completion rate",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.brandSage
-                )
                 Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        text = if (summary.completionRatePercent == null) "—" else "$animatedRate%",
-                        style = MaterialTheme.typography.displayMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = Color.White
+                    CompletionRateRing(
+                        percentage = summary.completionRatePercent?.let { animatedRate },
+                        progress = animatedProgress
                     )
-                    Text(
-                        text = if (summary.completionRatePercent == null) {
-                            "Not enough data yet"
-                        } else {
-                            "of this week's tasks in scope"
-                        },
-                        modifier = Modifier.padding(bottom = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.82f)
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "Completion rate",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.brandSage
+                        )
+                        Text(
+                            text = if (summary.completionRatePercent == null) {
+                                "No tasks in scope yet"
+                            } else {
+                                "${summary.completedTaskCount} of ${summary.completionRateDenominator} tasks"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Distinct tasks completed or still planned or due this week.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.82f)
+                        )
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.19f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
-                            .height(8.dp)
-                            .clip(CircleShape)
-                            .background(colors.brandSage)
-                    )
-                }
-                Text(
-                    text = "Each task counts once if completed this week, or still open and planned or due this week. " +
-                        "In scope: ${summary.completionRateDenominator}.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.82f)
-                )
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OverviewMetric(
@@ -463,13 +446,11 @@ private fun WeeklyOverview(summary: ReflectionWeekSummary, reducedMotion: Boolea
                 value = summary.completedTaskCount.toString(),
                 modifier = Modifier.weight(1f)
             )
-            MetricDivider()
             OverviewMetric(
                 title = "Postponed",
                 value = summary.postponedTaskCount.toString(),
                 modifier = Modifier.weight(1f)
             )
-            MetricDivider()
             OverviewMetric(
                 title = "Still open",
                 value = summary.unfinishedTaskCount.toString(),
@@ -480,38 +461,93 @@ private fun WeeklyOverview(summary: ReflectionWeekSummary, reducedMotion: Boolea
 }
 
 @Composable
-private fun OverviewMetric(title: String, value: String, modifier: Modifier = Modifier) {
+private fun CompletionRateRing(percentage: Int?, progress: Float) {
     val colors = DayloopTheme.colors
-    Column(
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    Box(
+        modifier = Modifier
+            .size(88.dp)
+            .semantics {
+                contentDescription = percentage?.let { "Completion rate $it percent" }
+                    ?: "No completion rate available"
+            },
+        contentAlignment = Alignment.Center
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidth = 7.dp.toPx()
+            val diameter = size.minDimension - strokeWidth
+            val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+            val arcSize = Size(diameter, diameter)
+            drawArc(
+                color = Color.White.copy(alpha = 0.2f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            if (progress > 0f) {
+                val sweep = 360f * progress.coerceIn(0f, 1f)
+                drawArc(
+                    color = colors.brandSage,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+                val angle = Math.toRadians((-90f + sweep).toDouble())
+                val radius = diameter / 2f
+                drawCircle(
+                    color = colors.accentYellow,
+                    radius = strokeWidth / 2f,
+                    center = Offset(
+                        x = size.width / 2f + radius * cos(angle).toFloat(),
+                        y = size.height / 2f + radius * sin(angle).toFloat()
+                    )
+                )
+            }
+        }
         Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall.copy(
+            text = percentage?.let { "$it%" } ?: "—",
+            style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
-            color = colors.textPrimary
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.textSecondary,
-            maxLines = 1
+            color = Color.White
         )
     }
 }
 
 @Composable
-private fun MetricDivider() {
+private fun OverviewMetric(title: String, value: String, modifier: Modifier = Modifier) {
     val colors = DayloopTheme.colors
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(36.dp)
-            .background(colors.borderSubtle)
-    )
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(17.dp),
+        color = colors.surfaceSecondary
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colors.textPrimary
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+                maxLines = 1
+            )
+        }
+    }
 }
 
 @Composable
@@ -729,56 +765,43 @@ private fun TimeInsightsCard(summary: ReflectionWeekSummary, reducedMotion: Bool
                 .padding(vertical = 3.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surfaceSecondary
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = "Recorded focus time",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.textSecondary
-                    )
-                    Text(
-                        text = formatMinutes(summary.recordedFocusMinutes),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = colors.textPrimary
-                    )
-                }
-                Box(
+                Row(
                     modifier = Modifier
-                        .padding(horizontal = 14.dp)
-                        .width(1.dp)
-                        .height(42.dp)
-                        .background(colors.borderSubtle)
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Average session",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.textSecondary
+                    FocusMetric(
+                        label = "Focus time",
+                        value = formatMinutes(summary.recordedFocusMinutes),
+                        valueColor = colors.brandPrimaryText,
+                        modifier = Modifier.weight(1.15f)
                     )
-                    Text(
-                        text = summary.averageFocusMinutes?.let(::formatMinutes) ?: "—",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = colors.brandPrimaryText
+                    FocusMetric(
+                        label = "Sessions",
+                        value = summary.focusSessionCount.toString(),
+                        valueColor = colors.textPrimary,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                    FocusMetric(
+                        label = "Avg. session",
+                        value = summary.averageFocusMinutes?.let(::formatMinutes) ?: "—",
+                        valueColor = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
+
+            Text(
+                text = "Only completed sessions with recorded actual durations are included.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+            )
 
             androidx.compose.material3.HorizontalDivider(color = colors.divider)
 
@@ -841,6 +864,35 @@ private fun TimeInsightsCard(summary: ReflectionWeekSummary, reducedMotion: Bool
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FocusMetric(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = DayloopTheme.colors.textSecondary,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = valueColor,
+            maxLines = 1
+        )
     }
 }
 
