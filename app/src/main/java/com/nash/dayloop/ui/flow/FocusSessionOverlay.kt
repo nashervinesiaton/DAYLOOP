@@ -1,7 +1,7 @@
 package com.nash.dayloop.ui.flow
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,7 +56,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.nash.dayloop.ui.components.DayloopIcons
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.tasks.containerColor
-import com.nash.dayloop.ui.tasks.formatRelativeDate
 import com.nash.dayloop.ui.tasks.textColor
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
@@ -91,6 +89,16 @@ fun FocusSessionDialog(
     }
 }
 
+private fun formatFocusDuration(elapsedSeconds: Int): String {
+    val minutes = elapsedSeconds / 60
+    val seconds = elapsedSeconds % 60
+    return when {
+        minutes == 0 -> "$seconds sec"
+        seconds == 0 -> "$minutes min"
+        else -> "$minutes min $seconds sec"
+    }
+}
+
 @Composable
 private fun FocusSessionContent(
     task: TaskItem,
@@ -100,10 +108,12 @@ private fun FocusSessionContent(
     onFinishSession: () -> Unit
 ) {
     val colors = DayloopTheme.colors
+    val reducedMotion = rememberReducedMotion()
 
     val totalSeconds = remember(sessionMinutes) { (sessionMinutes * 60).coerceAtLeast(60) }
     var secondsRemaining by remember { mutableIntStateOf(totalSeconds) }
     var isRunning by remember { mutableStateOf(true) }
+    var hasCompletedTask by remember(task.id) { mutableStateOf(task.isCompleted) }
 
     // Countdown Timer Loop
     LaunchedEffect(isRunning, secondsRemaining) {
@@ -113,11 +123,28 @@ private fun FocusSessionContent(
         }
     }
 
-    val progress = (secondsRemaining.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+    val targetProgress = (secondsRemaining.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+    val progress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "focus_timer_progress"
+    )
+    val elapsedSeconds = (totalSeconds - secondsRemaining).coerceIn(0, totalSeconds)
+    val actualDurationMinutes = elapsedSeconds
+        .takeIf { it > 0 }
+        ?.let { (it / 60).coerceAtLeast(1) }
+    val focusedDuration = formatFocusDuration(elapsedSeconds)
     val minutes = secondsRemaining / 60
     val seconds = secondsRemaining % 60
     val timeFormatted = String.format(java.util.Locale.getDefault(), "%02d:%02d", minutes, seconds)
     val isTimerComplete = secondsRemaining == 0
+    val isCompletionState = isTimerComplete || hasCompletedTask
+    val displayState = when {
+        hasCompletedTask -> "task-complete"
+        isTimerComplete -> "block-complete"
+        isRunning -> "running"
+        else -> "paused"
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -127,9 +154,9 @@ private fun FocusSessionContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 40.dp),
+                .padding(horizontal = 22.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header Bar
             Row(
@@ -153,7 +180,12 @@ private fun FocusSessionContent(
                                 .background(colors.brandPrimary)
                         )
                         Text(
-                            text = "Focus Session",
+                            text = when {
+                                hasCompletedTask -> "Task complete"
+                                isTimerComplete -> "Block complete"
+                                isRunning -> "Focus session"
+                                else -> "Session paused"
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
@@ -168,7 +200,7 @@ private fun FocusSessionContent(
                         .clip(CircleShape)
                         .background(colors.surfaceSecondary)
                         .clickable(onClick = onFinishSession)
-                        .semantics { contentDescription = "Close focus session" },
+                        .semantics { contentDescription = "End focus session" },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -180,12 +212,10 @@ private fun FocusSessionContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
             // Focus Task Info
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -226,18 +256,19 @@ private fun FocusSessionContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             // Interactive Circular Countdown Timer
             Box(
-                modifier = Modifier.size(230.dp),
+                modifier = Modifier
+                    .size(244.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceSecondary.copy(alpha = 0.35f)),
                 contentAlignment = Alignment.Center
             ) {
                 val trackColor = colors.surfaceSecondary
                 val progressColor = colors.brandPrimary
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidthPx = 14.dp.toPx()
+                    val strokeWidthPx = 12.dp.toPx()
                     // Track circle
                     drawCircle(
                         color = trackColor,
@@ -257,78 +288,111 @@ private fun FocusSessionContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = if (isTimerComplete) "00:00" else timeFormatted,
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = colors.textPrimary
-                    )
-
-                    Text(
-                        text = when {
-                            isTimerComplete -> "Focus block complete!"
-                            isRunning -> "Focusing…"
-                            else -> "Paused"
+                    AnimatedContent(
+                        targetState = displayState,
+                        transitionSpec = {
+                            fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
+                                fadeOut(DayloopMotion.fastSpec(reducedMotion))
                         },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isTimerComplete) colors.brandPrimaryText else colors.textSecondary
-                    )
+                        label = "focus_timer_complete_state"
+                    ) { complete ->
+                        val isCompleteState = complete == "task-complete" ||
+                            complete == "block-complete"
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = when (complete) {
+                                    "task-complete" -> focusedDuration
+                                    "block-complete" -> "00:00"
+                                    else -> timeFormatted
+                                },
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = 48.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = colors.textPrimary
+                            )
+
+                            Text(
+                                text = when {
+                                    complete == "task-complete" -> "Task completed"
+                                    complete == "block-complete" -> "Focus block complete"
+                                    complete == "running" -> "Focusing"
+                                    else -> "Paused"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (isCompleteState) colors.brandPrimaryText else colors.textSecondary
+                            )
+                            Text(
+                                text = if (isCompleteState) {
+                                    "$focusedDuration focused"
+                                } else {
+                                    "$focusedDuration of $sessionMinutes min"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Timer Controls: Play/Pause/Reset
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable {
+            if (!isCompletionState) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
                             secondsRemaining = totalSeconds
                             isRunning = false
                         },
-                    color = colors.surfaceSecondary
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = DayloopIcons.Sort,
-                            contentDescription = "Reset timer",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(52.dp)
+                    ) {
+                        Text(
+                            text = "Reset",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            )
                         )
                     }
-                }
 
-                Button(
-                    onClick = { isRunning = !isRunning },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.surfaceSecondary,
-                        contentColor = colors.textPrimary
-                    ),
-                    modifier = Modifier
-                        .height(52.dp)
-                        .padding(horizontal = 8.dp)
-                ) {
-                    Text(
-                        text = if (isRunning) "Pause" else "Resume",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold
+                    Button(
+                        onClick = { isRunning = !isRunning },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ForestGreen,
+                            contentColor = if (colors.isDark) PineGreen else Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                isRunning -> "Pause session"
+                                elapsedSeconds > 0 -> "Resume session"
+                                else -> "Start session"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            )
                         )
-                    )
+                    }
                 }
             }
 
             // Optional Subtasks Checklist inside Focus Session
             if (task.subtasks.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -392,61 +456,79 @@ private fun FocusSessionContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             // Bottom Actions: Mark Completed & Finish Session
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Button(
-                    onClick = {
-                        val elapsedSeconds = totalSeconds - secondsRemaining
-                        val actualDurationMinutes = elapsedSeconds
-                            .takeIf { it > 0 }
-                            ?.let { (it / 60).coerceAtLeast(1) }
-                        onCompleteTask(task.id, actualDurationMinutes)
-                        onFinishSession()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ForestGreen,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                if (hasCompletedTask) {
+                    Button(
+                        onClick = onFinishSession,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ForestGreen,
+                            contentColor = if (colors.isDark) PineGreen else Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
                     ) {
-                        Icon(
-                            imageVector = DayloopIcons.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
                         Text(
-                            text = "Mark task completed",
+                            text = "Done",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.Bold
                             )
                         )
                     }
-                }
+                } else {
+                    Button(
+                        onClick = {
+                            onCompleteTask(task.id, actualDurationMinutes)
+                            isRunning = false
+                            hasCompletedTask = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ForestGreen,
+                            contentColor = if (colors.isDark) PineGreen else Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = DayloopIcons.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Mark task completed",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
 
-                OutlinedButton(
-                    onClick = onFinishSession,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Text(
-                        text = "Finish focus session",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textSecondary
-                    )
+                    OutlinedButton(
+                        onClick = onFinishSession,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            text = "End focus session",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.textSecondary
+                        )
+                    }
                 }
             }
         }
