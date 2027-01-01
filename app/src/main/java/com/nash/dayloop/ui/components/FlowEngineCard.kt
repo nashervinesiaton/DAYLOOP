@@ -1,10 +1,19 @@
 package com.nash.dayloop.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,26 +35,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import com.nash.dayloop.ui.model.FlowEnergy
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskPriority
+import com.nash.dayloop.ui.flow.FlowRecommendationResult
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.theme.rememberReducedMotion
@@ -54,39 +62,114 @@ import com.nash.dayloop.ui.theme.rememberReducedMotion
 @Composable
 fun FlowEngineCard(
     pendingTaskCount: Int,
+    recommendation: FlowRecommendationResult?,
+    availableMinutes: Int,
+    currentEnergy: FlowEnergy,
     onFindNextTaskClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = DayloopTheme.colors
-    val shape = RoundedCornerShape(24.dp)
+    val reducedMotion = rememberReducedMotion()
+    val shape = RoundedCornerShape(
+        topStart = 30.dp,
+        topEnd = 30.dp,
+        bottomEnd = 12.dp,
+        bottomStart = 30.dp
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val buttonScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "flow_hero_button_scale"
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 4.dp,
-                shape = shape,
-                ambientColor = colors.brandDeep.copy(alpha = 0.22f),
-                spotColor = colors.brandDeep.copy(alpha = 0.26f)
-            )
             .clip(shape)
-            .background(colors.flowSurface)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        colors.flowSurfaceDeep,
+                        colors.flowSurface,
+                        colors.flowSurfaceAccent
+                    )
+                )
+            )
     ) {
-        // Single subtle arc motif echoing DAYLOOP's loop identity
         Canvas(modifier = Modifier.matchParentSize()) {
+            val ribbon = Path().apply {
+                moveTo(size.width * 0.70f, -size.height * 0.10f)
+                cubicTo(
+                    size.width * 1.08f,
+                    size.height * 0.02f,
+                    size.width * 1.04f,
+                    size.height * 0.42f,
+                    size.width * 0.78f,
+                    size.height * 0.47f
+                )
+                cubicTo(
+                    size.width * 0.48f,
+                    size.height * 0.53f,
+                    size.width * 0.62f,
+                    size.height * 0.90f,
+                    size.width * 1.08f,
+                    size.height * 0.82f
+                )
+            }
+            drawPath(
+                path = ribbon,
+                color = colors.brandSage.copy(alpha = 0.14f),
+                style = Stroke(width = 28.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = ribbon,
+                color = colors.brandMint.copy(alpha = 0.30f),
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            val focusAperture = Path().apply {
+                moveTo(size.width * 0.72f, size.height * 0.30f)
+                cubicTo(
+                    size.width * 0.83f,
+                    size.height * 0.15f,
+                    size.width * 0.98f,
+                    size.height * 0.22f,
+                    size.width * 1.04f,
+                    size.height * 0.34f
+                )
+                cubicTo(
+                    size.width * 0.94f,
+                    size.height * 0.47f,
+                    size.width * 0.82f,
+                    size.height * 0.45f,
+                    size.width * 0.72f,
+                    size.height * 0.30f
+                )
+                close()
+            }
+            drawPath(
+                path = focusAperture,
+                color = colors.brandMint.copy(alpha = 0.06f)
+            )
+            drawPath(
+                path = focusAperture,
+                color = colors.brandSage.copy(alpha = 0.28f),
+                style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+            )
             drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
-                radius = size.minDimension * 0.56f,
-                center = Offset(size.width * 0.96f, size.height * 0.08f),
-                style = Stroke(width = 28.dp.toPx())
+                color = colors.accentYellow.copy(alpha = 0.82f),
+                radius = 2.5.dp.toPx(),
+                center = Offset(size.width * 0.88f, size.height * 0.32f)
             )
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 22.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -95,81 +178,158 @@ fun FlowEngineCard(
             ) {
                 Text(
                     text = "Flow Engine",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.2.sp
-                    ),
-                    color = colors.flowContentMuted
-                )
-
-                Text(
-                    text = if (pendingTaskCount > 0) "$pendingTaskCount ready" else "All clear",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.flowContentMuted
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "What can you accomplish\nright now?",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 21.sp,
-                        lineHeight = 26.sp
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold
                     ),
                     color = colors.flowContent
                 )
                 Text(
-                    text = "Match your next task to available time, energy, and priority.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = if (pendingTaskCount == 0) "All clear" else "$pendingTaskCount ready",
+                    style = MaterialTheme.typography.labelMedium,
                     color = colors.flowContentMuted
                 )
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "What deserves\nyour focus?",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 32.sp,
+                        lineHeight = 37.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.7).sp
+                    ),
+                    color = colors.flowContent
+                )
+                Text(
+                    text = "A next-task suggestion shaped by your time, energy and deadlines.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.flowContentMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$availableMinutes min · ${currentEnergy.label.lowercase()} energy",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.brandSage
+                )
+            }
 
-            val ctaInteractionSource = remember { MutableInteractionSource() }
-            val ctaPressed by ctaInteractionSource.collectIsPressedAsState()
-            val reducedMotion = rememberReducedMotion()
-            val ctaScale by animateFloatAsState(
-                targetValue = if (ctaPressed) 0.97f else 1f,
-                animationSpec = DayloopMotion.fastSpec(reducedMotion),
-                label = "flow_cta_press_scale"
-            )
+            AnimatedContent(
+                targetState = recommendation,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(DayloopMotion.fastSpec(true)) togetherWith
+                            fadeOut(DayloopMotion.fastSpec(true))
+                    } else {
+                        (
+                            fadeIn(DayloopMotion.fastSpec()) +
+                                slideInVertically(DayloopMotion.fastSpec()) { it / 6 }
+                            ) togetherWith (
+                            fadeOut(DayloopMotion.fastSpec()) +
+                                slideOutVertically(DayloopMotion.fastSpec()) { -it / 8 }
+                            )
+                    }
+                },
+                label = "flow_hero_recommendation"
+            ) { currentRecommendation ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(58.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(colors.brandSage)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (currentRecommendation == null) {
+                                    "Ready when you are"
+                                } else {
+                                    "Suggested next"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.flowContentMuted
+                            )
+                            Text(
+                                text = currentRecommendation?.task?.title
+                                    ?: "Add a task to get a tailored recommendation.",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = colors.flowContent,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            currentRecommendation?.let { result ->
+                                Text(
+                                    text = "${result.task.durationMinutes} min · ${result.task.priority.label} priority",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = colors.brandSage
+                                )
+                            }
+                        }
+                    }
+
+                    currentRecommendation?.let { result ->
+                        Text(
+                            text = result.explanation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.flowContentMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 15.dp)
+                        )
+                    }
+                }
+            }
 
             Button(
                 onClick = onFindNextTaskClick,
-                interactionSource = ctaInteractionSource,
+                interactionSource = interactionSource,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 360.dp)
-                    .height(48.dp)
-                    .align(Alignment.CenterHorizontally)
+                    .height(54.dp)
                     .graphicsLayer {
-                        scaleX = ctaScale
-                        scaleY = ctaScale
+                        scaleX = buttonScale
+                        scaleY = buttonScale
                     },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.flowButtonContainer,
-                    contentColor = colors.flowButtonContent
+                    containerColor = colors.accentYellow,
+                    contentColor = colors.flowSurfaceDeep
                 ),
                 elevation = ButtonDefaults.buttonElevation(
                     defaultElevation = 0.dp,
                     pressedElevation = 0.dp
-                ),
-                contentPadding = PaddingValues(horizontal = 20.dp)
+                )
             ) {
                 Text(
                     text = "Find my next task",
-                    style = MaterialTheme.typography.labelLarge.copy(
+                    style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold
                     )
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Icon(
                     imageVector = DayloopIcons.ArrowRight,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }

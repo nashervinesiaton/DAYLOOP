@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -25,11 +27,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nash.dayloop.R
 import com.nash.dayloop.ui.theme.DayloopTheme
+import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import java.time.LocalDate
@@ -38,6 +43,7 @@ import java.time.LocalTime
 @Composable
 fun DashboardHeader(
     onSettingsClick: () -> Unit,
+    onQuickAddClick: () -> Unit,
     modifier: Modifier = Modifier,
     currentTime: LocalTime = remember { LocalTime.now() },
     currentDate: LocalDate = remember { LocalDate.now() }
@@ -64,7 +70,7 @@ fun DashboardHeader(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Quiet brand strip with plain date metadata directly on canvas
         Row(
@@ -90,12 +96,17 @@ fun DashboardHeader(
 
             Text(
                 text = formattedDate,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.textSecondary
+                color = colors.textSecondary,
+                maxLines = 1,
+                textAlign = TextAlign.End,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        // Greeting row with lightweight tonal profile shortcut
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -103,30 +114,57 @@ fun DashboardHeader(
         ) {
             Text(
                 text = greeting,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.4).sp,
+                    fontSize = 28.sp
+                ),
                 color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Surface(
-                onClick = onSettingsClick,
-                shape = CircleShape,
-                color = colors.surfaceSecondary,
-                modifier = Modifier
-                    .size(48.dp)
-                    .semantics {
-                        contentDescription = settingsDescription
-                    }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = DayloopIcons.Settings,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(19.dp)
-                    )
+                Surface(
+                    onClick = onQuickAddClick,
+                    shape = CircleShape,
+                    color = colors.brandPrimary,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = DayloopIcons.Plus,
+                            contentDescription = "Add task",
+                            tint = if (colors.isDark) PineGreen else Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onSettingsClick,
+                    shape = CircleShape,
+                    color = colors.surfaceSecondary,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .semantics {
+                            contentDescription = settingsDescription
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = DayloopIcons.Settings,
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
         }

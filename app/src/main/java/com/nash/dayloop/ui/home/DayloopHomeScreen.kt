@@ -1,11 +1,11 @@
 package com.nash.dayloop.ui.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -66,6 +66,8 @@ import com.nash.dayloop.ui.components.DayloopBottomBar
 import com.nash.dayloop.ui.components.DayloopIcons
 import com.nash.dayloop.ui.components.FlowEngineCard
 import com.nash.dayloop.ui.components.TaskListSection
+import com.nash.dayloop.ui.components.UpcomingDeadlinesSection
+import com.nash.dayloop.ui.flow.FlowEngine
 import com.nash.dayloop.ui.flow.FlowEngineSheet
 import com.nash.dayloop.ui.flow.FocusSessionDialog
 import com.nash.dayloop.data.ReflectionRepository
@@ -83,8 +85,10 @@ import com.nash.dayloop.ui.model.TaskStatus
 import com.nash.dayloop.ui.insights.ReflectionLoopScreen
 import com.nash.dayloop.ui.planner.PlannerScreen
 import com.nash.dayloop.ui.tasks.TaskDetailSheet
+import com.nash.dayloop.ui.tasks.TaskEditorSheet
 import com.nash.dayloop.ui.tasks.TasksScreen
 import com.nash.dayloop.ui.tasks.rememberDayloopTasksState
+import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import com.nash.dayloop.ui.settings.SettingsScreen
 import com.nash.dayloop.ui.theme.DAYLOOPTheme
 import com.nash.dayloop.ui.theme.DayloopMotion
@@ -131,6 +135,7 @@ fun DayloopHomeScreen(
     var pendingExitDestination by remember { mutableStateOf<NavDestination?>(null) }
     var showCompletedTasks by rememberSaveable { mutableStateOf(initialState.showCompletedTasks) }
     var isFlowSheetOpen by remember { mutableStateOf(initialState.isFlowSheetOpen) }
+    var isHomeEditorOpen by remember { mutableStateOf(false) }
     var selectedFlowMinutes by rememberSaveable { mutableStateOf(initialState.selectedFlowMinutes) }
     var selectedFlowEnergy by remember { mutableStateOf(initialState.selectedFlowEnergy) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -292,7 +297,9 @@ fun DayloopHomeScreen(
                             onFindNextTaskClick = { isFlowSheetOpen = true },
                             onToggleTask = tasksState::toggleTaskCompletion,
                             onToggleCompletedVisibility = { showCompletedTasks = !showCompletedTasks },
-                            onViewAllTasksClick = { navigateTo(NavDestination.TASKS) }
+                            onViewAllTasksClick = { navigateTo(NavDestination.TASKS) },
+                            onQuickAddClick = { isHomeEditorOpen = true },
+                            onOpenPlannerClick = { navigateTo(NavDestination.PLANNER) }
                         )
                     }
 
@@ -462,6 +469,22 @@ fun DayloopHomeScreen(
             onDismiss = { selectedDetailTask = null }
         )
     }
+
+    if (isHomeEditorOpen) {
+        TaskEditorSheet(
+            existingTask = null,
+            onSave = tasksState::saveTask,
+            onLoadReminders = tasksState::getTaskReminders,
+            onTaskSaved = { isEditing ->
+                snackbarScope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (isEditing) "Task updated successfully." else "Task added successfully."
+                    )
+                }
+            },
+            onDismiss = { isHomeEditorOpen = false }
+        )
+    }
 }
 
 @Composable
@@ -477,45 +500,75 @@ private fun HomeDashboardContent(
     onFindNextTaskClick: () -> Unit,
     onToggleTask: (String) -> Unit,
     onToggleCompletedVisibility: () -> Unit,
-    onViewAllTasksClick: () -> Unit
+    onViewAllTasksClick: () -> Unit,
+    onQuickAddClick: () -> Unit,
+    onOpenPlannerClick: () -> Unit
 ) {
     val fallbackTime = remember { LocalTime.now() }
     val fallbackDate = remember { LocalDate.now() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .consumeWindowInsets(topInsetPadding)
-            .verticalScroll(rememberScrollState())
-            .padding(top = topInsetPadding.calculateTopPadding() + 14.dp)
-            .padding(bottom = bottomClearance)
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    val dateFormat = LocalDayloopUserPreferences.current.dateFormat
+    val recommendation = remember(
+        uiState.tasks,
+        uiState.selectedFlowMinutes,
+        uiState.selectedFlowEnergy,
+        dateFormat
     ) {
-        StaggeredEntranceItem(visible = hasEntered, delayMillis = 0, reducedMotion = reducedMotion) {
+        FlowEngine.recommendTasks(
+            tasks = uiState.tasks,
+            availableMinutes = uiState.selectedFlowMinutes,
+            currentEnergy = uiState.selectedFlowEnergy,
+            dateFormat = dateFormat
+        ).firstOrNull()
+    }
+
+    AnimatedVisibility(
+        visible = hasEntered,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(
+            DayloopMotion.entranceSpec(reducedMotion = reducedMotion)
+        ) + slideInVertically(
+            animationSpec = DayloopMotion.entranceSpec(reducedMotion = reducedMotion),
+            initialOffsetY = { if (reducedMotion) 0 else it / 40 }
+        ),
+        label = "home_dashboard_enter"
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .consumeWindowInsets(topInsetPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(top = topInsetPadding.calculateTopPadding() + 14.dp)
+                .padding(bottom = bottomClearance)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.Top
+        ) {
             DashboardHeader(
                 onSettingsClick = onSettingsClick,
+                onQuickAddClick = onQuickAddClick,
                 currentTime = previewTime ?: fallbackTime,
                 currentDate = previewDate ?: fallbackDate
             )
-        }
 
-        StaggeredEntranceItem(visible = hasEntered, delayMillis = 45, reducedMotion = reducedMotion) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+            FlowEngineCard(
+                pendingTaskCount = uiState.remainingCount,
+                recommendation = recommendation,
+                availableMinutes = uiState.selectedFlowMinutes,
+                currentEnergy = uiState.selectedFlowEnergy,
+                onFindNextTaskClick = onFindNextTaskClick
+            )
+
+            Spacer(modifier = Modifier.height(26.dp))
+
             DailyProgressSection(
                 completedCount = uiState.completedCount,
                 totalCount = uiState.totalCount,
                 remainingMinutes = uiState.remainingMinutes
             )
-        }
 
-        StaggeredEntranceItem(visible = hasEntered, delayMillis = 90, reducedMotion = reducedMotion) {
-            FlowEngineCard(
-                pendingTaskCount = uiState.remainingCount,
-                onFindNextTaskClick = onFindNextTaskClick
-            )
-        }
+            Spacer(modifier = Modifier.height(28.dp))
 
-        StaggeredEntranceItem(visible = hasEntered, delayMillis = 135, reducedMotion = reducedMotion) {
             TaskListSection(
                 incompleteTasks = uiState.incompleteTasks,
                 completedTasks = uiState.completedTasks,
@@ -524,34 +577,14 @@ private fun HomeDashboardContent(
                 onToggleCompletedVisibility = onToggleCompletedVisibility,
                 onViewAllClick = onViewAllTasksClick
             )
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            UpcomingDeadlinesSection(
+                tasks = uiState.tasks,
+                onOpenPlanner = onOpenPlannerClick
+            )
         }
-    }
-}
-
-@Composable
-private fun StaggeredEntranceItem(
-    visible: Boolean,
-    delayMillis: Int,
-    reducedMotion: Boolean,
-    content: @Composable () -> Unit
-) {
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = DayloopMotion.entranceSpec(delayMillis = delayMillis, reducedMotion = reducedMotion),
-        label = "home_entrance_alpha"
-    )
-    val offsetY by animateDpAsState(
-        targetValue = if (visible) 0.dp else 10.dp,
-        animationSpec = DayloopMotion.entranceSpec(delayMillis = delayMillis, reducedMotion = reducedMotion),
-        label = "home_entrance_offset"
-    )
-
-    Box(
-        modifier = Modifier
-            .offset(y = offsetY)
-            .graphicsLayer { this.alpha = alpha }
-    ) {
-        content()
     }
 }
 

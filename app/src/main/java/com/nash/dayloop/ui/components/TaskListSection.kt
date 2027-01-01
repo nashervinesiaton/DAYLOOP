@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskPriority
+import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
+import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.theme.PineGreen
@@ -73,12 +74,12 @@ fun TaskListSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Today's Tasks",
+                    text = "Your tasks",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary
                 )
@@ -104,8 +105,8 @@ fun TaskListSection(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onViewAllClick)
-                    .height(48.dp)
-                    .padding(horizontal = 8.dp),
+                    .height(44.dp)
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -125,16 +126,12 @@ fun TaskListSection(
             label = "home_task_list_state"
         ) { isEmpty ->
             if (isEmpty) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = colors.surfaceSecondary
+                Row(
+                    modifier = Modifier.padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                    if (completedTasks.isNotEmpty()) {
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
@@ -149,33 +146,40 @@ fun TaskListSection(
                                 modifier = Modifier.size(14.dp)
                             )
                         }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "All active tasks completed",
+                            text = if (completedTasks.isEmpty()) {
+                                "Nothing on your list yet"
+                            } else {
+                                "All active tasks completed"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary
                         )
+                        if (completedTasks.isEmpty()) {
+                            Text(
+                                text = "Add a task to get started.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
                     }
                 }
             } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = colors.surfacePrimary
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        incompleteTasks.forEachIndexed { index, task ->
-                            TaskRowItem(
-                                task = task,
-                                reducedMotion = reducedMotion,
-                                onToggle = { onToggleTask(task.id) }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    incompleteTasks.forEachIndexed { index, task ->
+                        TaskRowItem(
+                            task = task,
+                            reducedMotion = reducedMotion,
+                            onToggle = { onToggleTask(task.id) }
+                        )
+                        if (index < incompleteTasks.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 88.dp, end = 16.dp),
+                                thickness = 1.dp,
+                                color = colors.divider
                             )
-                            if (index < incompleteTasks.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 34.dp, end = 16.dp),
-                                    thickness = 1.dp,
-                                    color = colors.divider
-                                )
-                            }
                         }
                     }
                 }
@@ -218,25 +222,19 @@ fun TaskListSection(
             }
 
             AnimatedVisibility(visible = showCompleted) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.completedSurface
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        completedTasks.forEachIndexed { index, task ->
-                            TaskRowItem(
-                                task = task,
-                                reducedMotion = reducedMotion,
-                                onToggle = { onToggleTask(task.id) }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    completedTasks.forEachIndexed { index, task ->
+                        TaskRowItem(
+                            task = task,
+                            reducedMotion = reducedMotion,
+                            onToggle = { onToggleTask(task.id) }
+                        )
+                        if (index < completedTasks.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 88.dp, end = 16.dp),
+                                thickness = 1.dp,
+                                color = colors.divider
                             )
-                            if (index < completedTasks.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 34.dp, end = 16.dp),
-                                    thickness = 1.dp,
-                                    color = colors.divider
-                                )
-                            }
                         }
                     }
                 }
@@ -252,6 +250,7 @@ private fun TaskRowItem(
     onToggle: () -> Unit
 ) {
     val colors = DayloopTheme.colors
+    val timeFormat = LocalDayloopUserPreferences.current.timeFormat
 
     val priorityColor = when (task.priority) {
         TaskPriority.URGENT -> colors.priorityUrgent
@@ -265,6 +264,9 @@ private fun TaskRowItem(
         TaskPriority.MEDIUM -> colors.priorityMediumContent
         TaskPriority.LOW -> colors.priorityLowContent
     }
+    val timeLabel = task.scheduledTime?.let {
+        DayloopDateTimeFormatter.formatTime(it, timeFormat)
+    } ?: "No time"
 
     val checkFill by animateColorAsState(
         targetValue = if (task.isCompleted) colors.brandPrimary else Color.Transparent,
@@ -291,24 +293,49 @@ private fun TaskRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle, role = Role.Checkbox)
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)
+            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
             .semantics {
-                contentDescription = "${task.title}, ${task.durationMinutes} minutes, ${task.priority.label} priority, " +
+                contentDescription = "${task.title}, $timeLabel, ${task.durationMinutes} minutes, ${task.priority.label} priority, " +
                     if (task.isCompleted) "completed" else "incomplete"
             },
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Column(
+            modifier = Modifier.width(58.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = timeLabel,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${task.durationMinutes}m",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colors.textSecondary,
+                maxLines = 1
+            )
+        }
+
         Box(
             modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
+                .width(3.dp)
+                .height(38.dp)
+                .clip(RoundedCornerShape(2.dp))
                 .background(
                     if (task.isCompleted) colors.brandSage.copy(alpha = 0.65f)
                     else priorityColor
                 )
         )
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(11.dp))
 
         Column(
             modifier = Modifier
@@ -327,34 +354,18 @@ private fun TaskRowItem(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "${task.durationMinutes} min",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colors.textSecondary
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textSecondary
-                )
-                Text(
-                    text = if (task.isCompleted) "Done" else "${task.priority.label} priority",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (!task.isCompleted && task.priority.rank >= TaskPriority.HIGH.rank) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Medium
-                        }
-                    ),
-                    color = if (task.isCompleted) colors.brandPrimaryText else priorityTextColor
-                )
-            }
+            Text(
+                text = if (task.isCompleted) "Done" else "${task.priority.label} priority",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (!task.isCompleted && task.priority.rank >= TaskPriority.HIGH.rank) {
+                        FontWeight.SemiBold
+                    } else {
+                        FontWeight.Medium
+                    }
+                ),
+                color = if (task.isCompleted) colors.brandPrimaryText else priorityTextColor,
+                maxLines = 1
+            )
         }
 
         Box(

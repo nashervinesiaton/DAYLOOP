@@ -1,23 +1,17 @@
 package com.nash.dayloop.ui.components
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,11 +21,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.theme.rememberReducedMotion
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun DailyProgressSection(
@@ -42,142 +42,178 @@ fun DailyProgressSection(
 ) {
     val colors = DayloopTheme.colors
     val reducedMotion = rememberReducedMotion()
-    val targetFraction = if (totalCount == 0) 0f else completedCount.toFloat() / totalCount.toFloat()
+    val safeTotal = totalCount.coerceAtLeast(0)
+    val safeCompleted = completedCount.coerceIn(0, safeTotal)
+    val targetFraction = if (safeTotal == 0) 0f else safeCompleted.toFloat() / safeTotal
     val animatedFraction by animateFloatAsState(
-        targetValue = targetFraction.coerceIn(0f, 1f),
+        targetValue = targetFraction,
         animationSpec = DayloopMotion.spec(
             durationMillis = DayloopMotion.ProgressDuration,
             reducedMotion = reducedMotion
         ),
-        label = "daily_progress_arc"
+        label = "daily_progress_ring"
     )
-    val percentage = (animatedFraction * 100f).toInt()
-    val remainingCount = (totalCount - completedCount).coerceAtLeast(0)
+    val percentage = (targetFraction * 100).roundToInt()
+    val remainingCount = (safeTotal - safeCompleted).coerceAtLeast(0)
 
-    val message = when {
-        totalCount == 0 -> "Add a task to begin."
-        completedCount == totalCount -> "All done for today."
-        targetFraction >= 0.75f -> "Almost there. Finish strong!"
-        targetFraction >= 0.4f -> "Solid momentum. Keep it up!"
-        completedCount > 0 -> "Good start. One task at a time."
-        else -> "Pick a small win to begin."
-    }
-
-    Surface(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = colors.surfaceSecondary
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ProgressLoop(
+            percentage = percentage,
+            progress = animatedFraction,
+            modifier = Modifier.size(112.dp)
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Box(
-                modifier = Modifier.size(68.dp),
-                contentAlignment = Alignment.Center
+            Text(
+                text = "Your progress",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.textSecondary
+            )
+            Text(
+                text = "$safeCompleted of $safeTotal",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colors.textPrimary
+            )
+            Text(
+                text = "tasks complete",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Canvas(modifier = Modifier.size(68.dp)) {
-                    val strokeWidth = 7.dp.toPx()
-                    val inset = strokeWidth / 2f
-                    val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-                    val topLeft = Offset(inset, inset)
-
-                    drawArc(
-                        color = colors.progressTrack,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "$remainingCount",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.brandPrimaryText
                     )
-
-                    if (animatedFraction > 0f) {
-                        drawArc(
-                            color = colors.progressIndicator,
-                            startAngle = -90f,
-                            sweepAngle = 360f * animatedFraction,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                        )
-                    }
+                    Text(
+                        text = "left",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
                 }
+                Spacer(
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .size(width = 1.dp, height = 28.dp)
+                        .background(colors.divider)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "$remainingMinutes min",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "planned",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
 
-                Text(
-                    text = "$percentage%",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.textPrimary
+@Composable
+private fun ProgressLoop(
+    percentage: Int,
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val colors = DayloopTheme.colors
+    Box(
+        modifier = modifier.semantics {
+            contentDescription = "$percentage percent of tasks complete"
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(104.dp)) {
+            val strokeWidth = 7.dp.toPx()
+            val diameter = size.minDimension - strokeWidth
+            val arcTopLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
+            val arcSize = Size(diameter, diameter)
+            val startAngle = 135f
+            val sweep = 270f
+            drawArc(
+                color = colors.progressTrack,
+                startAngle = startAngle,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = colors.brandPrimary,
+                startAngle = startAngle,
+                sweepAngle = sweep * progress,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+
+            if (progress > 0f) {
+                val angle = Math.toRadians((startAngle + sweep * progress).toDouble())
+                val radius = diameter / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    color = colors.accentYellow,
+                    radius = 4.dp.toPx(),
+                    center = Offset(
+                        x = center.x + radius * cos(angle).toFloat(),
+                        y = center.y + radius * sin(angle).toFloat()
+                    )
                 )
             }
+        }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    AnimatedContent(
-                        targetState = completedCount,
-                        transitionSpec = {
-                            if (reducedMotion) {
-                                fadeIn(DayloopMotion.fastSpec(true)) togetherWith
-                                    fadeOut(DayloopMotion.fastSpec(true))
-                            } else {
-                                (fadeIn(DayloopMotion.fastSpec()) + slideInVertically { it / 2 }) togetherWith
-                                    (fadeOut(DayloopMotion.fastSpec()) + slideOutVertically { -it / 2 })
-                            }
-                        },
-                        label = "completed_count_roll"
-                    ) { count ->
-                        Text(
-                            text = "$count",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = colors.brandPrimaryText
-                        )
-                    }
-                    Text(
-                        text = "/ $totalCount tasks completed",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(bottom = 3.dp)
-                    )
-                }
-
-                AnimatedContent(
-                    targetState = message,
-                    transitionSpec = {
-                        fadeIn(DayloopMotion.fastSpec(reducedMotion)) togetherWith
-                            fadeOut(DayloopMotion.fastSpec(reducedMotion))
-                    },
-                    label = "progress_message_fade"
-                ) { text ->
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textPrimary.copy(alpha = 0.88f)
-                    )
-                }
-
-                Text(
-                    text = if (remainingCount == 0) "No tasks remaining" else "$remainingMinutes min remaining today",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colors.textSecondary
-                )
-            }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            Text(
+                text = "$percentage%",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colors.brandPrimaryText
+            )
+            Text(
+                text = "done",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary
+            )
         }
     }
 }
