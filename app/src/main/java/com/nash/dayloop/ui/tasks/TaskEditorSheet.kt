@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -110,6 +112,7 @@ import com.nash.dayloop.ui.theme.rememberReducedMotion
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -133,7 +136,14 @@ fun TaskEditorSheet(
     val colors = DayloopTheme.colors
     val context = LocalContext.current
     val userPreferences = LocalDayloopUserPreferences.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isSaving by remember { mutableStateOf(false) }
+    var saveSucceeded by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            target != SheetValue.Hidden || !isSaving || saveSucceeded
+        }
+    )
     val scope = rememberCoroutineScope()
     var activeDatePicker by remember { mutableStateOf<DatePickerTarget?>(null) }
     var activeTimePicker by remember { mutableStateOf<TimePickerTarget?>(null) }
@@ -188,7 +198,9 @@ fun TaskEditorSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isSaving) onDismiss()
+        },
         sheetState = sheetState,
         containerColor = colors.surfacePrimary,
         contentColor = colors.textPrimary,
@@ -206,6 +218,8 @@ fun TaskEditorSheet(
     ) {
         TaskEditorContent(
             existingTask = existingTask,
+            isSaving = isSaving,
+            onSavingChange = { isSaving = it },
             defaultDurationMinutes = userPreferences.defaultTaskDurationMinutes,
             plannedDate = plannedDate,
             deadline = deadline,
@@ -236,10 +250,11 @@ fun TaskEditorSheet(
             },
             onSave = onSave,
             onSaveComplete = {
+                saveSucceeded = true
                 scope.launch {
                     sheetState.hide()
-                    onDismiss()
                     onTaskSaved(existingTask != null)
+                    onDismiss()
                 }
             },
             onOpenExactAlarmSettings = {
@@ -249,9 +264,11 @@ fun TaskEditorSheet(
                 NotificationPermissionManager.openAppNotificationSettings(context)
             },
             onCancel = {
-                scope.launch {
-                    sheetState.hide()
-                    onDismiss()
+                if (!isSaving) {
+                    scope.launch {
+                        sheetState.hide()
+                        onDismiss()
+                    }
                 }
             }
         )
@@ -385,6 +402,8 @@ fun TaskEditorSheet(
 @Composable
 internal fun TaskEditorContent(
     existingTask: TaskItem?,
+    isSaving: Boolean,
+    onSavingChange: (Boolean) -> Unit,
     defaultDurationMinutes: Int = 30,
     plannedDate: LocalDate?,
     deadline: LocalDate?,
@@ -432,10 +451,11 @@ internal fun TaskEditorContent(
     var subtasks by remember(existingTask?.id) { mutableStateOf(existingTask?.subtasks ?: emptyList()) }
     var newSubtaskTitle by remember { mutableStateOf("") }
     var showTitleError by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
-    var reminderError by remember { mutableStateOf<String?>(null) }
+    var titleFocused by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var showExactAlarmDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val formScrollState = rememberScrollState()
     val submissionInProgress = remember { AtomicBoolean(false) }
     val editorTaskId = remember { existingTask?.id ?: UUID.randomUUID().toString() }
 
@@ -454,12 +474,23 @@ internal fun TaskEditorContent(
         animationSpec = DayloopMotion.entranceSpec(durationMillis = 240, reducedMotion = reducedMotion),
         label = "editor_entrance_offset"
     )
+    val titleBorderColor by animateColorAsState(
+        targetValue = when {
+            showTitleError -> colors.priorityUrgent
+            titleFocused -> colors.brandPrimary
+            else -> colors.borderSubtle.copy(alpha = 0.72f)
+        },
+        animationSpec = DayloopMotion.fastSpec(reducedMotion),
+        label = "task_title_border"
+    )
 
     fun submitTask() {
         if (!submissionInProgress.compareAndSet(false, true)) return
         val trimmedTitle = title.trim()
+        saveError = null
         if (trimmedTitle.isEmpty()) {
             showTitleError = true
+            scope.launch { formScrollState.animateScrollTo(0) }
             submissionInProgress.set(false)
             return
         }
@@ -480,8 +511,7 @@ internal fun TaskEditorContent(
             flexibility = flexibility,
             subtasks = subtasks
         )
-        isSaving = true
-        reminderError = null
+        onSavingChange(true)
         scope.launch {
             var canSubmitAgain = true
             try {
@@ -494,14 +524,18 @@ internal fun TaskEditorContent(
                         onSaveComplete()
                     }
                     TaskReminderSaveResult.ExactAlarmPermissionRequired -> showExactAlarmDialog = true
-                    is TaskReminderSaveResult.Invalid -> reminderError = result.message
+                    is TaskReminderSaveResult.Invalid -> saveError = result.message
                 }
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 Log.e(TASK_EDITOR_TAG, "Unable to save task and reminders", exception)
-                reminderError = "Task changes could not be saved. Please try again."
+                saveError = "Task could not be saved. Your changes are still here. Please try again."
             } finally {
-                isSaving = false
-                if (canSubmitAgain) submissionInProgress.set(false)
+                if (canSubmitAgain) {
+                    onSavingChange(false)
+                    submissionInProgress.set(false)
+                }
             }
         }
     }
@@ -534,7 +568,7 @@ internal fun TaskEditorContent(
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(colors.surfaceSecondary)
-                    .clickable(onClick = onCancel)
+                    .clickable(enabled = !isSaving, onClick = onCancel)
                     .semantics { contentDescription = "Close editor" },
                 contentAlignment = Alignment.Center
             ) {
@@ -552,71 +586,116 @@ internal fun TaskEditorContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(formScrollState)
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // HERO: Title + Description + Category directly on clean surface (no heavy text boxes)
+            // A single focused writing surface anchors the rest of the task details.
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    if (title.isEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(
+                        topStart = 24.dp,
+                        topEnd = 24.dp,
+                        bottomEnd = 10.dp,
+                        bottomStart = 24.dp
+                    ),
+                    color = colors.surfaceSecondary,
+                    border = BorderStroke(1.dp, titleBorderColor)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Text(
-                            text = "What needs to get done?",
-                            style = MaterialTheme.typography.headlineSmall.copy(
+                            text = "Task title",
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = colors.textSecondary.copy(alpha = 0.55f)
+                            color = colors.textSecondary
                         )
-                    }
-                    BasicTextField(
-                        value = title,
-                        onValueChange = {
-                            title = it
-                            if (showTitleError && it.isNotBlank()) showTitleError = false
-                        },
-                        textStyle = MaterialTheme.typography.headlineSmall.copy(
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        cursorBrush = SolidColor(colors.brandPrimary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (title.isEmpty()) {
+                                Text(
+                                    text = "What needs to get done?",
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontSize = 28.sp,
+                                        lineHeight = 33.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = colors.textSecondary.copy(alpha = 0.65f)
+                                )
+                            }
+                            BasicTextField(
+                                value = title,
+                                onValueChange = {
+                                    title = it
+                                    if (showTitleError && it.isNotBlank()) showTitleError = false
+                                },
+                                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 28.sp,
+                                    lineHeight = 33.sp,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                cursorBrush = SolidColor(colors.brandPrimary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                minLines = 1,
+                                maxLines = 2,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { titleFocused = it.isFocused }
+                            )
+                        }
 
-                AnimatedVisibility(
-                    visible = showTitleError,
-                    enter = fadeIn(DayloopMotion.fastSpec(reducedMotion)) + expandVertically(DayloopMotion.fastSpec(reducedMotion)),
-                    exit = fadeOut(DayloopMotion.fastSpec(reducedMotion)) + shrinkVertically(DayloopMotion.fastSpec(reducedMotion))
-                ) {
-                    Text(
-                        text = "Task title is required before saving.",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = colors.priorityUrgentContent
-                    )
-                }
+                        AnimatedVisibility(
+                            visible = showTitleError,
+                            enter = fadeIn(DayloopMotion.fastSpec(reducedMotion)) +
+                                expandVertically(DayloopMotion.fastSpec(reducedMotion)),
+                            exit = fadeOut(DayloopMotion.fastSpec(reducedMotion)) +
+                                shrinkVertically(DayloopMotion.fastSpec(reducedMotion))
+                        ) {
+                            Text(
+                                text = "Task title is required before saving.",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = colors.priorityUrgentContent
+                            )
+                        }
 
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    if (description.isEmpty()) {
+                        HorizontalDivider(color = colors.divider)
+
                         Text(
-                            text = "Add context, links, or notes…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary.copy(alpha = 0.65f)
+                            text = "Description",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.textSecondary
                         )
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (description.isEmpty()) {
+                                Text(
+                                    text = "Add context, links, or notes…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary.copy(alpha = 0.75f)
+                                )
+                            }
+                            BasicTextField(
+                                value = description,
+                                onValueChange = { description = it },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = colors.textPrimary
+                                ),
+                                cursorBrush = SolidColor(colors.brandPrimary),
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
-                    BasicTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = colors.textPrimary
-                        ),
-                        cursorBrush = SolidColor(colors.brandPrimary),
-                        minLines = 2,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
 
                 // Inline category pills
@@ -669,7 +748,7 @@ internal fun TaskEditorContent(
             HorizontalDivider(color = colors.divider)
 
             // PRIORITY: 4 harmonious animated tiles with distinct priority colors
-            EditorSection(label = "Priority") {
+            EditorSection(label = "Priority", trailingText = priority.label) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -687,32 +766,58 @@ internal fun TaskEditorContent(
                 }
             }
 
-            // SCHEDULE: Independent Planned date & Deadline side-by-side tiles
             EditorSection(
-                label = "Schedule",
-                trailingText = "Independent dates"
+                label = "Dates & time",
+                trailingText = "Dates are independent"
             ) {
-                Row(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surfaceSecondary,
+                    border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.62f))
                 ) {
-                    ScheduleDateTile(
-                        label = "Planned date",
-                        date = plannedDate,
-                        placeholder = "Not set",
-                        onClick = onPickPlannedDate,
-                        onClear = onClearPlannedDate,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ScheduleDateTile(
-                        label = "Deadline",
-                        date = deadline,
-                        placeholder = "None",
-                        isOverdue = isDeadlineOverdue(deadline, status == TaskStatus.COMPLETED),
-                        onClick = onPickDeadline,
-                        onClear = onClearDeadline,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ScheduleDateTile(
+                                label = "Planned date",
+                                date = plannedDate,
+                                placeholder = "Not set",
+                                onClick = onPickPlannedDate,
+                                onClear = onClearPlannedDate,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(42.dp)
+                                    .background(colors.divider)
+                            )
+                            ScheduleDateTile(
+                                label = "Deadline",
+                                date = deadline,
+                                placeholder = "None",
+                                isOverdue = isDeadlineOverdue(deadline, status == TaskStatus.COMPLETED),
+                                onClick = onPickDeadline,
+                                onClear = onClearDeadline,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            color = colors.divider
+                        )
+                        ScheduleTimeTile(
+                            time = scheduledTime,
+                            onClick = onPickScheduledTime,
+                            onClear = onClearScheduledTime,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
                 if (plannedDate?.isBefore(LocalDate.now()) == true) {
                     Text(
@@ -722,11 +827,6 @@ internal fun TaskEditorContent(
                         color = colors.textTertiary
                     )
                 }
-                ScheduleTimeTile(
-                    time = scheduledTime,
-                    onClick = onPickScheduledTime,
-                    onClear = onClearScheduledTime
-                )
             }
 
             if (deadline != null) {
@@ -782,6 +882,11 @@ internal fun TaskEditorContent(
                             color = colors.textSecondary
                         )
                     } else {
+                        Text(
+                            "Choose when DAYLOOP should remind you.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
                         if (!notificationsEnabled) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -814,7 +919,18 @@ internal fun TaskEditorContent(
                                 onRemove = { onRemoveReminder(reminder.id) }
                             )
                         }
-                        TextButton(onClick = onAddReminder) {
+                        TextButton(
+                            onClick = onAddReminder,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = DayloopIcons.Plus,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 if (reminders.isEmpty()) "Add reminder" else "Add another reminder",
                                 color = colors.brandPrimaryText
@@ -928,28 +1044,6 @@ internal fun TaskEditorContent(
                             }
                         }
 
-                        if (showExactAlarmDialog) {
-                            AlertDialog(
-                                onDismissRequest = { showExactAlarmDialog = false },
-                                title = { Text("Allow exact reminder times?") },
-                                text = {
-                                    Text(
-                                        "Android requires exact-alarm access to deliver reminders at the time you chose. " +
-                                            "No approximate alarm will be scheduled. Enable access in system settings, then save again."
-                                    )
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        showExactAlarmDialog = false
-                                        onOpenExactAlarmSettings()
-                                    }) { Text("Open settings") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { showExactAlarmDialog = false }) { Text("Not now") }
-                                },
-                                containerColor = colors.surfacePrimary
-                            )
-                        }
                     }
                 }
             }
@@ -1155,12 +1249,20 @@ internal fun TaskEditorContent(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            reminderError?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.priorityUrgentContent
-                )
+            AnimatedVisibility(
+                visible = saveError != null,
+                enter = fadeIn(DayloopMotion.fastSpec(reducedMotion)) +
+                    expandVertically(DayloopMotion.fastSpec(reducedMotion)),
+                exit = fadeOut(DayloopMotion.fastSpec(reducedMotion)) +
+                    shrinkVertically(DayloopMotion.fastSpec(reducedMotion))
+            ) {
+                saveError?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.priorityUrgentContent
+                    )
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1192,12 +1294,12 @@ internal fun TaskEditorContent(
                     interactionSource = saveInteraction,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(54.dp)
                         .graphicsLayer {
                             scaleX = saveScale
                             scaleY = saveScale
                         },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ForestGreen,
                         contentColor = Color.White,
@@ -1243,9 +1345,35 @@ internal fun TaskEditorContent(
                             )
                         }
                     }
+
                 }
             }
         }
+    }
+
+    if (showExactAlarmDialog) {
+        AlertDialog(
+            onDismissRequest = { showExactAlarmDialog = false },
+            title = { Text("Task saved; alerts need access") },
+            text = {
+                Text(
+                    "Your task was saved, but Android couldn't schedule the selected reminder or deadline alert without exact-alarm access. " +
+                        "Enable access, return to DAYLOOP, then save again to schedule it."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExactAlarmDialog = false
+                    onOpenExactAlarmSettings()
+                }) { Text("Open settings") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExactAlarmDialog = false }) {
+                    Text("Keep editing")
+                }
+            },
+            containerColor = colors.surfacePrimary
+        )
     }
 }
 
@@ -1317,12 +1445,12 @@ private fun PrioritySelectionTile(
 
     Surface(
         modifier = modifier
-            .height(44.dp)
+            .height(48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             },
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bg,
         border = BorderStroke(if (selected) 1.5.dp else 0.dp, borderColor)
     ) {
@@ -1344,8 +1472,9 @@ private fun PrioritySelectionTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
+                        .width(3.dp)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(2.dp))
                         .background(priority.dotColor())
                 )
                 Text(
@@ -1374,76 +1503,86 @@ private fun ScheduleDateTile(
 ) {
     val colors = DayloopTheme.colors
     val hasDate = date != null
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (hasDate) colors.surfaceTinted.copy(alpha = 0.65f) else colors.surfaceSecondary,
-        border = if (hasDate) {
-            BorderStroke(1.dp, if (isOverdue) colors.priorityUrgent.copy(alpha = 0.5f) else colors.brandPrimary.copy(alpha = 0.3f))
-        } else null
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .width(3.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    when {
+                        isOverdue -> colors.priorityUrgent
+                        hasDate -> colors.brandPrimary
+                        else -> colors.borderSubtle
+                    }
+                )
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                    maxLines = 1
-                )
-                Text(
-                    text = date?.let {
-                        formatRelativeDate(
-                            it,
-                            dateFormat = LocalDayloopUserPreferences.current.dateFormat
-                        )
-                    } ?: placeholder,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (hasDate) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    color = when {
-                        isOverdue -> colors.priorityUrgentContent
-                        hasDate -> colors.brandPrimaryText
-                        else -> colors.textSecondary
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (hasDate) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onClear)
-                        .semantics { contentDescription = "Clear $label" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = DayloopIcons.Close,
-                        contentDescription = null,
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(13.dp)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+                maxLines = 1
+            )
+            Text(
+                text = date?.let {
+                    formatRelativeDate(
+                        it,
+                        dateFormat = LocalDayloopUserPreferences.current.dateFormat
                     )
-                }
-            } else {
+                } ?: placeholder,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (hasDate) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = when {
+                    isOverdue -> colors.priorityUrgentContent
+                    hasDate -> colors.brandPrimaryText
+                    else -> colors.textSecondary
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (hasDate) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClear)
+                    .semantics { contentDescription = "Clear $label" },
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
-                    imageVector = if (label.contains("Planned", ignoreCase = true)) DayloopIcons.CalendarSmall else DayloopIcons.Clock,
+                    imageVector = DayloopIcons.Close,
                     contentDescription = null,
-                    tint = colors.textSecondary.copy(alpha = 0.5f),
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(15.dp)
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(13.dp)
                 )
             }
+        } else {
+            Icon(
+                imageVector = if (label.contains("Planned", ignoreCase = true)) {
+                    DayloopIcons.CalendarSmall
+                } else {
+                    DayloopIcons.Clock
+                },
+                contentDescription = null,
+                tint = colors.textSecondary.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(15.dp)
+            )
         }
     }
 }
@@ -1452,55 +1591,61 @@ private fun ScheduleDateTile(
 private fun ScheduleTimeTile(
     time: LocalTime?,
     onClick: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = DayloopTheme.colors
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = if (time == null) colors.surfaceSecondary else colors.surfaceTinted.copy(alpha = 0.65f),
-        border = if (time == null) null else BorderStroke(1.dp, colors.brandPrimary.copy(alpha = 0.3f))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Icon(
+            imageVector = DayloopIcons.Clock,
+            contentDescription = null,
+            tint = if (time == null) colors.textSecondary else colors.brandPrimaryText,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Scheduled time", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                Text(
-                    time?.let {
-                        DayloopDateTimeFormatter.formatTime(
-                            it,
-                            LocalDayloopUserPreferences.current.timeFormat
-                        )
-                    }
-                        ?: "Not set",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (time == null) FontWeight.Medium else FontWeight.Bold
-                    ),
-                    color = if (time == null) colors.textSecondary else colors.brandPrimaryText
-                )
-            }
-            if (time != null) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onClear)
-                        .semantics { contentDescription = "Clear scheduled time" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(DayloopIcons.Close, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(13.dp))
-                }
-            } else {
+            Text(
+                text = "Scheduled time",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary
+            )
+            Text(
+                text = time?.let {
+                    DayloopDateTimeFormatter.formatTime(
+                        it,
+                        LocalDayloopUserPreferences.current.timeFormat
+                    )
+                } ?: "Not set",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (time == null) FontWeight.Medium else FontWeight.Bold
+                ),
+                color = if (time == null) colors.textSecondary else colors.brandPrimaryText
+            )
+        }
+        if (time != null) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClear)
+                    .semantics { contentDescription = "Clear scheduled time" },
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
-                    DayloopIcons.Clock,
+                    imageVector = DayloopIcons.Close,
                     contentDescription = null,
-                    tint = colors.textSecondary.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(end = 4.dp).size(15.dp)
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(13.dp)
                 )
             }
         }
@@ -1735,6 +1880,8 @@ private fun TaskEditorLightPreview() {
         Surface(color = DayloopTheme.colors.surfacePrimary) {
             TaskEditorContent(
                 existingTask = null,
+                isSaving = false,
+                onSavingChange = {},
                 plannedDate = LocalDate.now(),
                 deadline = LocalDate.now().plusDays(2),
                 deadlineAlertPreference = DeadlineAlertPreference.ONE_DAY_BEFORE,
@@ -1768,6 +1915,8 @@ private fun TaskEditorDarkPreview() {
         Surface(color = DayloopTheme.colors.surfacePrimary) {
             TaskEditorContent(
                 existingTask = null,
+                isSaving = false,
+                onSavingChange = {},
                 plannedDate = LocalDate.now(),
                 deadline = LocalDate.now().plusDays(2),
                 deadlineAlertPreference = DeadlineAlertPreference.ONE_DAY_BEFORE,
