@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +65,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.TaskCardSwipeContainer
+import com.nash.dayloop.ui.components.TaskExpandToggle
+import com.nash.dayloop.ui.components.TaskExpandedDetails
+import com.nash.dayloop.ui.components.TaskQuickActionsMenu
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskPriority
 import com.nash.dayloop.ui.model.TaskSortOption
@@ -537,6 +545,8 @@ fun ManageableTaskRow(
     task: TaskItem,
     onOpenDetail: () -> Unit,
     onToggleComplete: () -> Unit,
+    onReschedule: () -> Unit,
+    onToggleSubtask: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = DayloopTheme.colors
@@ -545,6 +555,9 @@ fun ManageableTaskRow(
     val priorityText = task.priority.textColor()
     val overdue = isDeadlineOverdue(task.deadline, task.isCompleted)
     val preferences = LocalDayloopUserPreferences.current
+    val hapticFeedback = LocalHapticFeedback.current
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    var quickActionsExpanded by remember { mutableStateOf(false) }
     val scheduledTime = task.scheduledTime?.let {
         DayloopDateTimeFormatter.formatTime(it, preferences.timeFormat)
     }
@@ -596,20 +609,33 @@ fun ManageableTaskRow(
         else -> 0.75.dp
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = elevation
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenDetail)
-                .padding(start = 14.dp, end = 6.dp, top = 13.dp, bottom = 13.dp),
-            verticalAlignment = Alignment.Top
+    Box(modifier = modifier.fillMaxWidth()) {
+        TaskCardSwipeContainer(
+            task = task,
+            onComplete = onToggleComplete,
+            onReschedule = onReschedule
         ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = containerColor,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = elevation
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = onOpenDetail,
+                                onLongClick = {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    quickActionsExpanded = true
+                                }
+                            )
+                            .padding(start = 14.dp, end = 6.dp, top = 13.dp, bottom = 13.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
             // Subtle vertical priority indicator strip on active tasks, soft dot when done
             Box(
                 modifier = Modifier
@@ -766,27 +792,33 @@ fun ManageableTaskRow(
                 }
             }
 
-            // Independent 48dp touch target for completion toggle
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Checkbox,
-                        onClick = onToggleComplete
-                    )
-                    .semantics {
-                        contentDescription = if (task.isCompleted) {
-                            "Mark ${task.title} incomplete"
-                        } else {
-                            "Complete ${task.title}"
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
+                        TaskExpandToggle(
+                            taskTitle = task.title,
+                            expanded = expanded,
+                            onClick = { expanded = !expanded }
+                        )
+
+                        // Independent 48dp touch target for completion toggle
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Checkbox,
+                                    onClick = onToggleComplete
+                                )
+                                .semantics {
+                                    contentDescription = if (task.isCompleted) {
+                                        "Mark ${task.title} incomplete"
+                                    } else {
+                                        "Complete ${task.title}"
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
                     modifier = Modifier
                         .size(24.dp)
                         .graphicsLayer {
@@ -809,9 +841,26 @@ fun ManageableTaskRow(
                             tint = colors.onBrandPrimary,
                             modifier = Modifier.size(13.dp)
                         )
+                                }
+                            }
+                        }
+                        TaskExpandedDetails(
+                            task = task,
+                            expanded = expanded,
+                            onToggleSubtask = onToggleSubtask
+                        )
                     }
                 }
             }
+
+            TaskQuickActionsMenu(
+                task = task,
+                expanded = quickActionsExpanded,
+                onDismiss = { quickActionsExpanded = false },
+                onOpenDetails = onOpenDetail,
+                onToggleComplete = onToggleComplete,
+                onReschedule = onReschedule
+            )
         }
     }
 }

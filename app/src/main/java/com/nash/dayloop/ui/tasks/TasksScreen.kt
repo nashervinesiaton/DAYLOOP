@@ -48,6 +48,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nash.dayloop.ui.components.DayloopIcons
+import com.nash.dayloop.ui.components.DayloopDatePickerDialog
 import com.nash.dayloop.ui.components.DayloopHeroHeader
 import com.nash.dayloop.ui.components.TaskPaginationControls
 import com.nash.dayloop.ui.components.taskPageCount
@@ -59,12 +60,20 @@ import com.nash.dayloop.ui.theme.DAYLOOPTheme
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.theme.rememberReducedMotion
+import java.time.LocalDate
 
 @Composable
 fun TasksScreen(
     tasksState: DayloopTasksStateHolder,
     topPadding: Dp,
     bottomClearance: Dp,
+    onTaskStatusChanged: (TaskItem, TaskStatus) -> Unit = { task, status ->
+        tasksState.updateTaskStatus(task.id, status)
+    },
+    onTaskRescheduled: (TaskItem, LocalDate?) -> Unit = { task, date ->
+        tasksState.updateTask(task.copy(plannedDate = date))
+    },
+    onTaskDeleted: (TaskItem) -> Unit = { task -> tasksState.deleteTask(task.id) },
     onTaskSaved: (isEditing: Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -112,6 +121,7 @@ fun TasksScreen(
     }
 
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
+    var rescheduleTaskTarget by remember { mutableStateOf<TaskItem?>(null) }
     var isEditorOpen by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
 
@@ -292,7 +302,16 @@ fun TasksScreen(
                 ManageableTaskRow(
                     task = task,
                     onOpenDetail = { selectedTaskId = task.id },
-                    onToggleComplete = { tasksState.toggleTaskCompletion(task.id) },
+                    onToggleComplete = {
+                        onTaskStatusChanged(
+                            task,
+                            if (task.isCompleted) TaskStatus.TODO else TaskStatus.COMPLETED
+                        )
+                    },
+                    onReschedule = { rescheduleTaskTarget = task },
+                    onToggleSubtask = { subtaskId ->
+                        tasksState.toggleSubtask(task.id, subtaskId)
+                    },
                     modifier = Modifier.animateItem(
                         fadeInSpec = DayloopMotion.spec(DayloopMotion.MediumDuration, reducedMotion),
                         fadeOutSpec = DayloopMotion.fastSpec(reducedMotion),
@@ -317,9 +336,7 @@ fun TasksScreen(
     if (selectedTask != null) {
         TaskDetailSheet(
             task = selectedTask,
-            onStatusChange = { status ->
-                tasksState.updateTaskStatus(selectedTask.id, status)
-            },
+            onStatusChange = { status -> onTaskStatusChanged(selectedTask, status) },
             onToggleSubtask = { subtaskId ->
                 tasksState.toggleSubtask(selectedTask.id, subtaskId)
             },
@@ -329,11 +346,11 @@ fun TasksScreen(
                 isEditorOpen = true
             },
             onPlannedDateChange = { plannedDate ->
-                tasksState.updateTask(selectedTask.copy(plannedDate = plannedDate))
+                onTaskRescheduled(selectedTask, plannedDate)
             },
             onLoadReminders = tasksState::getTaskReminders,
             onDeleteConfirm = {
-                tasksState.deleteTask(selectedTask.id)
+                onTaskDeleted(selectedTask)
                 selectedTaskId = null
             },
             onDismiss = { selectedTaskId = null }
@@ -351,6 +368,20 @@ fun TasksScreen(
                 isEditorOpen = false
                 editingTask = null
             }
+        )
+    }
+
+    rescheduleTaskTarget?.let { task ->
+        DayloopDatePickerDialog(
+            title = if (task.plannedDate == null) "Plan this task" else "Postpone task",
+            selectedDate = task.plannedDate,
+            confirmLabel = if (task.plannedDate == null) "Set date" else "Reschedule",
+            allowClear = true,
+            onConfirm = { date ->
+                onTaskRescheduled(task, date)
+                rescheduleTaskTarget = null
+            },
+            onDismiss = { rescheduleTaskTarget = null }
         )
     }
 }

@@ -193,6 +193,87 @@ class DayloopTasksStateHolder(
         }
     }
 
+    suspend fun updateTaskAndWait(updated: TaskItem): List<String>? {
+        storageError = false
+        val repository = taskRepository
+        if (repository == null) {
+            if (tasks.none { it.id == updated.id }) return null
+            tasks = tasks.map { current -> if (current.id == updated.id) updated else current }
+            return emptyList()
+        }
+
+        return try {
+            initialization.await()
+            val previous = repository.getTaskById(updated.id) ?: return null
+            val activityIds = repository.updateTaskForUndo(updated)
+            val remindersSaved = reminderCoordinator?.onTaskUpdated(previous, updated) != false
+            val deadlineAlertsSaved = deadlineAlertCoordinator?.saveForTask(updated) != false
+            reminderPermissionError = !remindersSaved
+            deadlineAlertPermissionError = !deadlineAlertsSaved
+            storageError = false
+            activityIds
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Log.e("DayloopTasks", "Unable to save task changes to the local database", exception)
+            storageError = true
+            null
+        }
+    }
+
+    suspend fun undoTaskUpdate(updated: TaskItem, activityIds: List<String>): Boolean {
+        val repository = taskRepository
+        if (repository == null) {
+            if (tasks.none { it.id == updated.id }) return false
+            tasks = tasks.map { current -> if (current.id == updated.id) updated else current }
+            return true
+        }
+
+        return try {
+            initialization.await()
+            val previous = repository.getTaskById(updated.id) ?: return false
+            repository.undoTaskUpdate(updated, activityIds)
+            val remindersSaved = reminderCoordinator?.onTaskUpdated(previous, updated) != false
+            val deadlineAlertsSaved = deadlineAlertCoordinator?.saveForTask(updated) != false
+            reminderPermissionError = !remindersSaved
+            deadlineAlertPermissionError = !deadlineAlertsSaved
+            storageError = false
+            true
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Log.e("DayloopTasks", "Unable to undo task changes in the local database", exception)
+            storageError = true
+            false
+        }
+    }
+
+    suspend fun deleteTaskAndWait(taskId: String): Boolean {
+        storageError = false
+        val repository = taskRepository
+        if (repository == null) {
+            val existed = tasks.any { it.id == taskId }
+            tasks = tasks.filterNot { it.id == taskId }
+            return existed
+        }
+
+        return try {
+            initialization.await()
+            if (repository.getTaskById(taskId) == null) return false
+            reminderCoordinator?.cancelForTask(taskId)
+            deadlineAlertCoordinator?.cancelForTask(taskId)
+            repository.deleteTask(taskId)
+            storageError = false
+            true
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Log.e("DayloopTasks", "Unable to delete task from the local database", exception)
+            storageError = true
+            false
+        }
+    }
+
     fun deleteTask(taskId: String) {
         if (taskRepository != null) {
             persist {

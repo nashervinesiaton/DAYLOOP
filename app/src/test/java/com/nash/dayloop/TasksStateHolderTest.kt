@@ -80,6 +80,24 @@ class TasksStateHolderTest {
     }
 
     @Test
+    fun actionAndUndoUpdateInMemoryTask() = runBlocking {
+        val original = TaskItem(
+            id = "undo-task",
+            title = "Review notes",
+            plannedDate = LocalDate.of(2026, 12, 24)
+        )
+        val holder = DayloopTasksStateHolder(listOf(original))
+        val postponed = original.copy(plannedDate = original.plannedDate?.plusDays(1))
+
+        val activityIds = holder.updateTaskAndWait(postponed)
+        assertNotNull(activityIds)
+        assertEquals(postponed.plannedDate, holder.findTask(original.id)?.plannedDate)
+
+        assertTrue(holder.undoTaskUpdate(original, requireNotNull(activityIds)))
+        assertEquals(original.plannedDate, holder.findTask(original.id)?.plannedDate)
+    }
+
+    @Test
     fun savingSameNewTaskIdAgainUpdatesInsteadOfDuplicating() = runBlocking {
         val holder = DayloopTasksStateHolder(emptyList())
         val task = TaskItem(id = "new-task", title = "Write report")

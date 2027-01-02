@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -71,6 +74,10 @@ import androidx.compose.ui.unit.sp
 import com.nash.dayloop.ui.components.DayloopIcons
 import com.nash.dayloop.ui.components.DayloopHeroHeader
 import com.nash.dayloop.ui.components.DayloopDatePickerDialog
+import com.nash.dayloop.ui.components.TaskCardSwipeContainer
+import com.nash.dayloop.ui.components.TaskExpandToggle
+import com.nash.dayloop.ui.components.TaskExpandedDetails
+import com.nash.dayloop.ui.components.TaskQuickActionsMenu
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskPriority
 import com.nash.dayloop.ui.model.TaskStatus
@@ -113,6 +120,13 @@ fun PlannerScreen(
     tasksState: DayloopTasksStateHolder,
     topPadding: Dp,
     bottomClearance: Dp,
+    onTaskStatusChanged: (TaskItem, TaskStatus) -> Unit = { task, status ->
+        tasksState.updateTaskStatus(task.id, status)
+    },
+    onTaskRescheduled: (TaskItem, LocalDate?) -> Unit = { task, date ->
+        tasksState.updateTask(task.copy(plannedDate = date))
+    },
+    onTaskDeleted: (TaskItem) -> Unit = { task -> tasksState.deleteTask(task.id) },
     onTaskSaved: (isEditing: Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -326,9 +340,17 @@ fun PlannerScreen(
             onOpenTaskDetail = { task ->
                 selectedTaskId = task.id
             },
-            onToggleTask = tasksState::toggleTaskCompletion,
+            onToggleTask = { task ->
+                onTaskStatusChanged(
+                    task,
+                    if (task.isCompleted) TaskStatus.TODO else TaskStatus.COMPLETED
+                )
+            },
             onRescheduleTask = { task ->
                 rescheduleTaskTarget = task
+            },
+            onToggleSubtask = { task, subtaskId ->
+                tasksState.toggleSubtask(task.id, subtaskId)
             }
         )
     }
@@ -359,7 +381,7 @@ fun PlannerScreen(
     if (currentSelectedTask != null) {
         TaskDetailSheet(
             task = currentSelectedTask,
-            onStatusChange = { newStatus -> tasksState.updateTaskStatus(currentSelectedTask.id, newStatus) },
+            onStatusChange = { newStatus -> onTaskStatusChanged(currentSelectedTask, newStatus) },
             onToggleSubtask = { subId -> tasksState.toggleSubtask(currentSelectedTask.id, subId) },
             onEditClick = {
                 editingTask = currentSelectedTask
@@ -367,11 +389,11 @@ fun PlannerScreen(
                 isEditorOpen = true
             },
             onPlannedDateChange = { plannedDate ->
-                tasksState.updateTask(currentSelectedTask.copy(plannedDate = plannedDate))
+                onTaskRescheduled(currentSelectedTask, plannedDate)
             },
             onLoadReminders = tasksState::getTaskReminders,
             onDeleteConfirm = {
-                tasksState.deleteTask(currentSelectedTask.id)
+                onTaskDeleted(currentSelectedTask)
                 selectedTaskId = null
             },
             onDismiss = { selectedTaskId = null }
@@ -385,7 +407,7 @@ fun PlannerScreen(
             confirmLabel = "Reschedule",
             allowClear = true,
             onConfirm = { pickedDate ->
-                tasksState.updateTask(taskToReschedule.copy(plannedDate = pickedDate))
+                onTaskRescheduled(taskToReschedule, pickedDate)
                 if (pickedDate != null) selectDate(pickedDate)
                 rescheduleTaskTarget = null
             },
@@ -1026,8 +1048,9 @@ private fun DailyAgendaSection(
     tasks: List<TaskItem>,
     onAddTask: () -> Unit,
     onOpenTaskDetail: (TaskItem) -> Unit,
-    onToggleTask: (String) -> Unit,
-    onRescheduleTask: (TaskItem) -> Unit
+    onToggleTask: (TaskItem) -> Unit,
+    onRescheduleTask: (TaskItem) -> Unit,
+    onToggleSubtask: (TaskItem, String) -> Unit
 ) {
     val colors = DayloopTheme.colors
     val formattedDate = formatRelativeDate(
@@ -1116,8 +1139,11 @@ private fun DailyAgendaSection(
                             task = task,
                             selectedDate = selectedDate,
                             onOpenDetail = { onOpenTaskDetail(task) },
-                            onToggleComplete = { onToggleTask(task.id) },
-                            onReschedule = { onRescheduleTask(task) }
+                            onToggleComplete = { onToggleTask(task) },
+                            onReschedule = { onRescheduleTask(task) },
+                            onToggleSubtask = { subtaskId ->
+                                onToggleSubtask(task, subtaskId)
+                            }
                         )
                     }
                 }
@@ -1210,12 +1236,16 @@ private fun AgendaTaskRow(
     selectedDate: LocalDate,
     onOpenDetail: () -> Unit,
     onToggleComplete: () -> Unit,
-    onReschedule: () -> Unit
+    onReschedule: () -> Unit,
+    onToggleSubtask: (String) -> Unit
 ) {
     val colors = DayloopTheme.colors
     val reducedMotion = rememberReducedMotion()
     val preferences = LocalDayloopUserPreferences.current
+    val hapticFeedback = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
+    var quickActionsExpanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
 
     val isPlannedOnSelectedDate = task.plannedDate == selectedDate
     val isDeadlineOnSelectedDate = task.deadline == selectedDate
@@ -1253,11 +1283,17 @@ private fun AgendaTaskRow(
         label = "agenda_content_alpha"
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        TaskCardSwipeContainer(
+            task = task,
+            onComplete = onToggleComplete,
+            onReschedule = onReschedule
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
         Column(
             modifier = Modifier
                 .width(56.dp)
@@ -1302,10 +1338,18 @@ private fun AgendaTaskRow(
             color = containerColor,
             border = BorderStroke(1.dp, borderColor)
         ) {
-            Row(
+            Column {
+                Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onOpenDetail)
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClick = onOpenDetail,
+                        onLongClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            quickActionsExpanded = true
+                        }
+                    )
                     .padding(start = 12.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1465,6 +1509,12 @@ private fun AgendaTaskRow(
                     }
                 }
 
+                TaskExpandToggle(
+                    taskTitle = task.title,
+                    expanded = expanded,
+                    onClick = { expanded = !expanded }
+                )
+
                 // Quick reschedule action menu
                 Box {
                     Box(
@@ -1512,8 +1562,26 @@ private fun AgendaTaskRow(
                                 onReschedule()
                             }
                         )
+                        }
+                        TaskExpandedDetails(
+                            task = task,
+                            expanded = expanded,
+                            onToggleSubtask = onToggleSubtask,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
                     }
                 }
+                    }
+                }
+
+                TaskQuickActionsMenu(
+                    task = task,
+                    expanded = quickActionsExpanded,
+                    onDismiss = { quickActionsExpanded = false },
+                    onOpenDetails = onOpenDetail,
+                    onToggleComplete = onToggleComplete,
+                    onReschedule = onReschedule
+                )
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,7 +81,10 @@ fun TaskListSection(
     incompleteTasks: List<TaskItem>,
     completedTasks: List<TaskItem>,
     showCompleted: Boolean,
-    onToggleTask: (String) -> Unit,
+    onToggleTask: (TaskItem) -> Unit,
+    onOpenTaskDetail: (TaskItem) -> Unit,
+    onRescheduleTask: (TaskItem) -> Unit,
+    onToggleSubtask: (TaskItem, String) -> Unit,
     onToggleCompletedVisibility: () -> Unit,
     onViewAllClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -251,7 +257,12 @@ fun TaskListSection(
                             TaskRowItem(
                                 task = task,
                                 reducedMotion = reducedMotion,
-                                onToggle = { taskToCompleteId = task.id }
+                                onToggle = { taskToCompleteId = task.id },
+                                onOpenDetail = { onOpenTaskDetail(task) },
+                                onReschedule = { onRescheduleTask(task) },
+                                onToggleSubtask = { subtaskId ->
+                                    onToggleSubtask(task, subtaskId)
+                                }
                             )
                             if (index < pageTasks.lastIndex) {
                                 HorizontalDivider(
@@ -263,15 +274,15 @@ fun TaskListSection(
                         }
                     }
                 }
-                if (incompletePageCount > 1) {
-                    TaskPaginationControls(
-                        page = currentIncompletePage,
-                        pageCount = incompletePageCount,
-                        itemCount = incompleteTasks.size,
-                        onPageChange = { incompletePage = it }
-                    )
-                }
             }
+        }
+        if (incompletePageCount > 1) {
+            TaskPaginationControls(
+                page = currentIncompletePage,
+                pageCount = incompletePageCount,
+                itemCount = incompleteTasks.size,
+                onPageChange = { incompletePage = it }
+            )
         }
 
         if (completedTasks.isNotEmpty()) {
@@ -337,7 +348,12 @@ fun TaskListSection(
                                 TaskRowItem(
                                     task = task,
                                     reducedMotion = reducedMotion,
-                                    onToggle = { onToggleTask(task.id) }
+                                    onToggle = { onToggleTask(task) },
+                                    onOpenDetail = { onOpenTaskDetail(task) },
+                                    onReschedule = { onRescheduleTask(task) },
+                                    onToggleSubtask = { subtaskId ->
+                                        onToggleSubtask(task, subtaskId)
+                                    }
                                 )
                                 if (index < pageTasks.lastIndex) {
                                     HorizontalDivider(
@@ -518,7 +534,7 @@ fun TaskListSection(
 
                         Button(
                             onClick = {
-                                onToggleTask(task.id)
+                                onToggleTask(task)
                                 taskToCompleteId = null
                             },
                             modifier = Modifier.height(52.dp),
@@ -591,10 +607,16 @@ private fun CompletionLoopMark() {
 private fun TaskRowItem(
     task: TaskItem,
     reducedMotion: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onReschedule: () -> Unit,
+    onToggleSubtask: (String) -> Unit
 ) {
     val colors = DayloopTheme.colors
     val timeFormat = LocalDayloopUserPreferences.current.timeFormat
+    val hapticFeedback = LocalHapticFeedback.current
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    var quickActionsExpanded by remember { mutableStateOf(false) }
 
     val priorityColor = when (task.priority) {
         TaskPriority.URGENT -> colors.priorityUrgent
@@ -633,10 +655,17 @@ private fun TaskRowItem(
         label = "home_task_alpha"
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        TaskCardSwipeContainer(
+            task = task,
+            onComplete = onToggle,
+            onReschedule = onReschedule
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
                 val axisX = 76.dp.toPx()
                 drawLine(
                     color = colors.divider,
@@ -650,14 +679,20 @@ private fun TaskRowItem(
                     center = Offset(axisX, size.height / 2f)
                 )
             }
-            .clickable(onClick = onToggle, role = Role.Checkbox)
-            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
-            .semantics {
-                contentDescription = "${task.title}, $timeLabel, ${task.durationMinutes} minutes, ${task.priority.label} priority, " +
-                    if (task.isCompleted) "completed" else "incomplete"
-            },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+                        .combinedClickable(
+                            onClick = onOpenDetail,
+                            onLongClick = {
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                quickActionsExpanded = true
+                            }
+                        )
+                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
+                        .semantics {
+                            contentDescription = "${task.title}, $timeLabel, ${task.durationMinutes} minutes, ${task.priority.label} priority, " +
+                                if (task.isCompleted) "completed" else "incomplete"
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
         Column(
             modifier = Modifier.width(58.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -738,31 +773,66 @@ private fun TaskRowItem(
             }
         }
 
-        Box(
-            modifier = Modifier.size(48.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(checkFill)
-                    .border(width = 1.8.dp, color = checkBorder, shape = CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = task.isCompleted,
-                    enter = fadeIn(DayloopMotion.fastSpec(reducedMotion)) + scaleIn(DayloopMotion.fastSpec(reducedMotion), initialScale = 0.6f),
-                    exit = fadeOut(DayloopMotion.fastSpec(reducedMotion)) + scaleOut(DayloopMotion.fastSpec(reducedMotion), targetScale = 0.6f)
-                ) {
-                    Icon(
-                        imageVector = DayloopIcons.Check,
-                        contentDescription = null,
-                        tint = colors.onBrandPrimary,
-                        modifier = Modifier.size(13.dp)
+                    TaskExpandToggle(
+                        taskTitle = task.title,
+                        expanded = expanded,
+                        onClick = { expanded = !expanded }
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                role = Role.Checkbox,
+                                onClick = onToggle
+                            )
+                            .semantics {
+                                contentDescription = if (task.isCompleted) {
+                                    "Mark ${task.title} incomplete"
+                                } else {
+                                    "Complete ${task.title}"
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(checkFill)
+                                .border(width = 1.8.dp, color = checkBorder, shape = CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = task.isCompleted,
+                                enter = fadeIn(DayloopMotion.fastSpec(reducedMotion)) + scaleIn(DayloopMotion.fastSpec(reducedMotion), initialScale = 0.6f),
+                                exit = fadeOut(DayloopMotion.fastSpec(reducedMotion)) + scaleOut(DayloopMotion.fastSpec(reducedMotion), targetScale = 0.6f)
+                            ) {
+                                Icon(
+                                    imageVector = DayloopIcons.Check,
+                                    contentDescription = null,
+                                    tint = colors.onBrandPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
                 }
+                TaskExpandedDetails(
+                    task = task,
+                    expanded = expanded,
+                    onToggleSubtask = onToggleSubtask
+                )
             }
         }
+
+        TaskQuickActionsMenu(
+            task = task,
+            expanded = quickActionsExpanded,
+            onDismiss = { quickActionsExpanded = false },
+            onOpenDetails = onOpenDetail,
+            onToggleComplete = onToggle,
+            onReschedule = onReschedule
+        )
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +53,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,6 +66,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import com.nash.dayloop.ui.components.DailyProgressSection
 import com.nash.dayloop.ui.components.DashboardHeader
 import com.nash.dayloop.ui.components.DayloopBottomBar
+import com.nash.dayloop.ui.components.DayloopDatePickerDialog
 import com.nash.dayloop.ui.components.DayloopIcons
 import com.nash.dayloop.ui.components.FlowEngineCard
 import com.nash.dayloop.ui.components.TaskListSection
@@ -141,6 +145,7 @@ fun DayloopHomeScreen(
     var selectedFlowEnergy by remember { mutableStateOf(initialState.selectedFlowEnergy) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
     val context = LocalContext.current
     val notificationPreferences = remember(context) {
         NotificationPreferences(context.applicationContext)
@@ -194,6 +199,75 @@ fun DayloopHomeScreen(
     var activeFocusTask by remember { mutableStateOf<TaskItem?>(null) }
     var activeFocusMinutes by rememberSaveable { mutableIntStateOf(30) }
     var selectedDetailTask by remember { mutableStateOf<TaskItem?>(null) }
+    var rescheduleTaskTarget by remember { mutableStateOf<TaskItem?>(null) }
+
+    fun applyTaskUpdate(
+        previous: TaskItem,
+        updated: TaskItem,
+        successMessage: String,
+        restore: (TaskItem) -> TaskItem
+    ) {
+        snackbarScope.launch {
+            val activityIds = tasksState.updateTaskAndWait(updated) ?: return@launch
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+            val result = snackbarHostState.showSnackbar(
+                message = successMessage,
+                actionLabel = "Undo",
+                withDismissAction = true
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                val latest = tasksState.findTask(previous.id) ?: return@launch
+                if (tasksState.undoTaskUpdate(restore(latest), activityIds)) {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                    snackbarHostState.showSnackbar("Change undone.")
+                }
+            }
+        }
+    }
+
+    fun changeTaskStatus(task: TaskItem, status: TaskStatus, actualMinutes: Int? = null) {
+        val current = tasksState.findTask(task.id) ?: return
+        val updated = current.copy(
+            status = status,
+            actualDurationMinutes = actualMinutes ?: current.actualDurationMinutes
+        )
+        applyTaskUpdate(
+            previous = current,
+            updated = updated,
+            successMessage = if (status == TaskStatus.COMPLETED) {
+                "Task completed."
+            } else {
+                "Task status updated."
+            },
+            restore = {
+                it.copy(
+                    status = current.status,
+                    completedAt = current.completedAt,
+                    actualDurationMinutes = current.actualDurationMinutes
+                )
+            }
+        )
+    }
+
+    fun rescheduleTask(task: TaskItem, plannedDate: LocalDate?) {
+        val current = tasksState.findTask(task.id) ?: return
+        if (current.plannedDate == plannedDate) return
+        applyTaskUpdate(
+            previous = current,
+            updated = current.copy(plannedDate = plannedDate),
+            successMessage = "Task rescheduled.",
+            restore = { it.copy(plannedDate = current.plannedDate) }
+        )
+    }
+
+    fun deleteTask(task: TaskItem) {
+        snackbarScope.launch {
+            if (tasksState.deleteTaskAndWait(task.id)) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                snackbarHostState.showSnackbar("Task deleted.")
+            }
+        }
+    }
 
     // One-shot entrance flag so switching tabs does not replay initial Home entrance.
     val isPreview = LocalInspectionMode.current
@@ -238,6 +312,20 @@ fun DayloopHomeScreen(
                     )
                 ) { data ->
                     Snackbar(
+                        action = data.visuals.actionLabel?.let { label ->
+                            {
+                                TextButton(onClick = data::performAction) {
+                                    Text(label, color = colors.brandPrimaryText)
+                                }
+                            }
+                        },
+                        dismissAction = if (data.visuals.withDismissAction) {
+                            {
+                                TextButton(onClick = data::dismiss) {
+                                    Text("Dismiss", color = colors.textSecondary)
+                                }
+                            }
+                        } else null,
                         shape = RoundedCornerShape(16.dp),
                         containerColor = colors.surfacePrimary,
                         contentColor = colors.textPrimary
@@ -296,7 +384,17 @@ fun DayloopHomeScreen(
                             previewDate = previewDate,
                             onSettingsClick = { navigateTo(NavDestination.SETTINGS) },
                             onFindNextTaskClick = { isFlowSheetOpen = true },
-                            onToggleTask = tasksState::toggleTaskCompletion,
+                            onToggleTask = { task ->
+                                changeTaskStatus(
+                                    task,
+                                    if (task.isCompleted) TaskStatus.TODO else TaskStatus.COMPLETED
+                                )
+                            },
+                            onOpenTaskDetail = { selectedDetailTask = it },
+                            onRescheduleTask = { rescheduleTaskTarget = it },
+                            onToggleSubtask = { task, subtaskId ->
+                                tasksState.toggleSubtask(task.id, subtaskId)
+                            },
                             onToggleCompletedVisibility = { showCompletedTasks = !showCompletedTasks },
                             onViewAllTasksClick = { navigateTo(NavDestination.TASKS) },
                             onQuickAddClick = { isHomeEditorOpen = true },
@@ -309,8 +407,12 @@ fun DayloopHomeScreen(
                             tasksState = tasksState,
                             topPadding = innerPadding.calculateTopPadding(),
                             bottomClearance = scrollBottomClearance,
+                            onTaskStatusChanged = ::changeTaskStatus,
+                            onTaskRescheduled = ::rescheduleTask,
+                            onTaskDeleted = ::deleteTask,
                             onTaskSaved = { isEditing ->
                                 snackbarScope.launch {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                                     snackbarHostState.showSnackbar(
                                         if (isEditing) {
                                             "Task updated successfully."
@@ -329,8 +431,12 @@ fun DayloopHomeScreen(
                             tasksState = tasksState,
                             topPadding = innerPadding.calculateTopPadding(),
                             bottomClearance = scrollBottomClearance,
+                            onTaskStatusChanged = ::changeTaskStatus,
+                            onTaskRescheduled = ::rescheduleTask,
+                            onTaskDeleted = ::deleteTask,
                             onTaskSaved = { isEditing ->
                                 snackbarScope.launch {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                                     snackbarHostState.showSnackbar(
                                         if (isEditing) {
                                             "Task updated successfully."
@@ -438,11 +544,9 @@ fun DayloopHomeScreen(
             task = currentFocusTask,
             sessionMinutes = activeFocusMinutes,
             onCompleteTask = { taskId, actualDurationMinutes ->
-                tasksState.updateTaskStatus(
-                    taskId,
-                    TaskStatus.COMPLETED,
-                    actualDurationMinutes
-                )
+                tasksState.findTask(taskId)?.let { task ->
+                    changeTaskStatus(task, TaskStatus.COMPLETED, actualDurationMinutes)
+                }
             },
             onToggleSubtask = { taskId, subId ->
                 tasksState.toggleSubtask(taskId, subId)
@@ -457,7 +561,7 @@ fun DayloopHomeScreen(
     if (currentDetailTask != null) {
         TaskDetailSheet(
             task = currentDetailTask,
-            onStatusChange = { newStatus -> tasksState.updateTaskStatus(currentDetailTask.id, newStatus) },
+            onStatusChange = { newStatus -> changeTaskStatus(currentDetailTask, newStatus) },
             onToggleSubtask = { subId -> tasksState.toggleSubtask(currentDetailTask.id, subId) },
             onEditClick = {
                 homeEditingTask = currentDetailTask
@@ -465,11 +569,11 @@ fun DayloopHomeScreen(
                 isHomeEditorOpen = true
             },
             onPlannedDateChange = { plannedDate ->
-                tasksState.updateTask(currentDetailTask.copy(plannedDate = plannedDate))
+                rescheduleTask(currentDetailTask, plannedDate)
             },
             onLoadReminders = tasksState::getTaskReminders,
             onDeleteConfirm = {
-                tasksState.deleteTask(currentDetailTask.id)
+                deleteTask(currentDetailTask)
                 selectedDetailTask = null
             },
             onDismiss = { selectedDetailTask = null }
@@ -483,6 +587,7 @@ fun DayloopHomeScreen(
             onLoadReminders = tasksState::getTaskReminders,
             onTaskSaved = { isEditing ->
                 snackbarScope.launch {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                     snackbarHostState.showSnackbar(
                         if (isEditing) "Task updated successfully." else "Task added successfully."
                     )
@@ -492,6 +597,20 @@ fun DayloopHomeScreen(
                 isHomeEditorOpen = false
                 homeEditingTask = null
             }
+        )
+    }
+
+    rescheduleTaskTarget?.let { task ->
+        DayloopDatePickerDialog(
+            title = if (task.plannedDate == null) "Plan this task" else "Postpone task",
+            selectedDate = task.plannedDate,
+            confirmLabel = if (task.plannedDate == null) "Set date" else "Reschedule",
+            allowClear = true,
+            onConfirm = { date ->
+                rescheduleTask(task, date)
+                rescheduleTaskTarget = null
+            },
+            onDismiss = { rescheduleTaskTarget = null }
         )
     }
 }
@@ -507,7 +626,10 @@ private fun HomeDashboardContent(
     previewDate: LocalDate?,
     onSettingsClick: () -> Unit,
     onFindNextTaskClick: () -> Unit,
-    onToggleTask: (String) -> Unit,
+    onToggleTask: (TaskItem) -> Unit,
+    onOpenTaskDetail: (TaskItem) -> Unit,
+    onRescheduleTask: (TaskItem) -> Unit,
+    onToggleSubtask: (TaskItem, String) -> Unit,
     onToggleCompletedVisibility: () -> Unit,
     onViewAllTasksClick: () -> Unit,
     onQuickAddClick: () -> Unit,
@@ -583,6 +705,9 @@ private fun HomeDashboardContent(
                 completedTasks = uiState.completedTasks,
                 showCompleted = uiState.showCompletedTasks,
                 onToggleTask = onToggleTask,
+                onOpenTaskDetail = onOpenTaskDetail,
+                onRescheduleTask = onRescheduleTask,
+                onToggleSubtask = onToggleSubtask,
                 onToggleCompletedVisibility = onToggleCompletedVisibility,
                 onViewAllClick = onViewAllTasksClick
             )

@@ -128,9 +128,10 @@ abstract class TaskDao {
     }
 
     @Transaction
-    open suspend fun updateTaskAndRecordActivity(updatedTask: TaskEntity) {
-        val existingTask = getTaskById(updatedTask.id) ?: return
+    open suspend fun updateTaskAndRecordActivity(updatedTask: TaskEntity): List<String> {
+        val existingTask = getTaskById(updatedTask.id) ?: return emptyList()
         val now = System.currentTimeMillis()
+        val recordedActivityIds = mutableListOf<String>()
         val isNewlyCompleted = updatedTask.status == "COMPLETED" &&
             existingTask.status != "COMPLETED"
         val isIncomplete = updatedTask.status != "COMPLETED"
@@ -146,12 +147,13 @@ abstract class TaskDao {
                 else -> existingTask.actualDurationMinutes
             }
         )
-        if (updateTaskRecord(savedTask) == 0) return
+        if (updateTaskRecord(savedTask) == 0) return emptyList()
 
         if (existingTask.status != savedTask.status) {
+            val activityId = UUID.randomUUID().toString()
             insertActivity(
                 TaskActivityEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = activityId,
                     taskId = savedTask.id,
                     taskTitle = savedTask.title,
                     type = if (isNewlyCompleted) "COMPLETED" else "STATUS_CHANGED",
@@ -164,15 +166,17 @@ abstract class TaskDao {
                     actualDurationMinutes = savedTask.actualDurationMinutes.takeIf { isNewlyCompleted }
                 )
             )
+            recordedActivityIds += activityId
         }
 
         if (existingTask.plannedDateEpochDay != savedTask.plannedDateEpochDay) {
             val isPostponed = existingTask.plannedDateEpochDay != null &&
                 savedTask.plannedDateEpochDay != null &&
                 savedTask.plannedDateEpochDay > existingTask.plannedDateEpochDay
+            val activityId = UUID.randomUUID().toString()
             insertActivity(
                 TaskActivityEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = activityId,
                     taskId = savedTask.id,
                     taskTitle = savedTask.title,
                     type = if (isPostponed) "POSTPONED" else "RESCHEDULED",
@@ -185,6 +189,16 @@ abstract class TaskDao {
                     actualDurationMinutes = null
                 )
             )
+            recordedActivityIds += activityId
+        }
+        return recordedActivityIds
+    }
+
+    @Transaction
+    open suspend fun undoTaskUpdate(task: TaskEntity, activityIds: List<String>) {
+        if (getTaskById(task.id) == null) return
+        if (updateTaskRecord(task) > 0 && activityIds.isNotEmpty()) {
+            deleteActivitiesByIds(activityIds)
         }
     }
 

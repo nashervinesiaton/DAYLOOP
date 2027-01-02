@@ -124,6 +124,45 @@ class TaskRepositoryInstrumentedTest {
         }
     }
 
+    @Test
+    fun undoingCompletionAndPostponementRestoresTaskAndRemovesTheirHistory() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "task-undo-test-${UUID.randomUUID()}.db"
+        val database = createDatabase(context, databaseName)
+        val repository = TaskRepository(database.taskDao())
+        val original = TaskItem(
+            id = "undo-test-${UUID.randomUUID()}",
+            title = "Review design",
+            plannedDate = LocalDate.of(2026, 12, 24)
+        )
+
+        try {
+            repository.insertTask(original)
+            val activityIds = repository.updateTaskForUndo(
+                original.copy(
+                    status = TaskStatus.COMPLETED,
+                    plannedDate = original.plannedDate?.plusDays(1),
+                    actualDurationMinutes = 20
+                )
+            )
+
+            assertEquals(2, activityIds.size)
+            assertEquals(2, repository.getTaskActivities(original.id).size)
+
+            repository.undoTaskUpdate(original, activityIds)
+
+            val restored = repository.getTaskById(original.id)
+            assertEquals(TaskStatus.TODO, restored?.status)
+            assertEquals(original.plannedDate, restored?.plannedDate)
+            assertNull(restored?.completedAt)
+            assertNull(restored?.actualDurationMinutes)
+            assertTrue(repository.getTaskActivities(original.id).isEmpty())
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun createDatabase(context: Context, name: String): DayloopDatabase =
         Room.databaseBuilder<DayloopDatabase>(context.applicationContext, name)
             .setDriver(AndroidSQLiteDriver())

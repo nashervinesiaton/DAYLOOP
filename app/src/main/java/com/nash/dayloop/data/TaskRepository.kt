@@ -49,6 +49,13 @@ class TaskRepository(private val taskDao: TaskDao) {
         taskDao.updateTaskAndRecordActivity(task.toEntity())
     }
 
+    suspend fun updateTaskForUndo(task: TaskItem): List<String> =
+        taskDao.updateTaskAndRecordActivity(task.toEntity())
+
+    suspend fun undoTaskUpdate(task: TaskItem, activityIds: List<String>) {
+        taskDao.undoTaskUpdate(task.toEntity(), activityIds)
+    }
+
     suspend fun deleteTask(taskId: String) {
         taskDao.deleteTaskById(taskId)
     }
