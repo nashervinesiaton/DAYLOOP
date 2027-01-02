@@ -140,6 +140,22 @@ data class DashboardUiState(
     }
 }
 
+internal fun dailyProgressMilestoneAfterCompletion(
+    completedCountBefore: Int,
+    totalCount: Int
+): Int? {
+    if (totalCount <= 0) return null
+
+    val completedBefore = completedCountBefore.coerceIn(0, totalCount)
+    if (completedBefore == totalCount) return null
+    val completedAfter = completedBefore + 1
+
+    return intArrayOf(25, 50, 75, 100).lastOrNull { milestone ->
+        completedBefore.toLong() * 100 < milestone.toLong() * totalCount &&
+            completedAfter.toLong() * 100 >= milestone.toLong() * totalCount
+    }
+}
+
 fun sampleDashboardTasks(today: LocalDate = LocalDate.now()): List<TaskItem> = listOf(
     TaskItem(
         id = "task-1",

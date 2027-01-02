@@ -83,6 +83,7 @@ import com.nash.dayloop.data.settings.NotificationPreferences
 import com.nash.dayloop.data.settings.TimeDisplayFormat
 import com.nash.dayloop.data.settings.WeekStart
 import com.nash.dayloop.ui.model.DashboardUiState
+import com.nash.dayloop.ui.model.dailyProgressMilestoneAfterCompletion
 import com.nash.dayloop.ui.model.NavDestination
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskStatus
@@ -141,6 +142,8 @@ fun DayloopHomeScreen(
     var isFlowSheetOpen by remember { mutableStateOf(initialState.isFlowSheetOpen) }
     var isHomeEditorOpen by remember { mutableStateOf(false) }
     var homeEditingTask by remember { mutableStateOf<TaskItem?>(null) }
+    var dailyProgressMilestone by remember { mutableIntStateOf(0) }
+    var dailyProgressMilestoneEvent by remember { mutableIntStateOf(0) }
     var selectedFlowMinutes by rememberSaveable { mutableStateOf(initialState.selectedFlowMinutes) }
     var selectedFlowEnergy by remember { mutableStateOf(initialState.selectedFlowEnergy) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -207,9 +210,37 @@ fun DayloopHomeScreen(
         successMessage: String,
         restore: (TaskItem) -> TaskItem
     ) {
+        val today = LocalDate.now()
+        val milestoneOnCompletion = if (
+            !previous.isCompleted &&
+            updated.isCompleted &&
+            previous.plannedDate == today
+        ) {
+            val todayTasks = tasksState.tasks.filter { it.plannedDate == today }
+            dailyProgressMilestoneAfterCompletion(
+                completedCountBefore = todayTasks.count { it.isCompleted },
+                totalCount = todayTasks.size
+            )
+        } else {
+            null
+        }
+
         snackbarScope.launch {
             val activityIds = tasksState.updateTaskAndWait(updated) ?: return@launch
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (milestoneOnCompletion != null) {
+                dailyProgressMilestone = milestoneOnCompletion
+                dailyProgressMilestoneEvent++
+            } else if (dailyProgressMilestone != 0) {
+                dailyProgressMilestone = 0
+                dailyProgressMilestoneEvent++
+            }
+            hapticFeedback.performHapticFeedback(
+                if (milestoneOnCompletion != null) {
+                    HapticFeedbackType.GestureThresholdActivate
+                } else {
+                    HapticFeedbackType.Confirm
+                }
+            )
             val result = snackbarHostState.showSnackbar(
                 message = successMessage,
                 actionLabel = "Undo",
@@ -218,6 +249,8 @@ fun DayloopHomeScreen(
             if (result == SnackbarResult.ActionPerformed) {
                 val latest = tasksState.findTask(previous.id) ?: return@launch
                 if (tasksState.undoTaskUpdate(restore(latest), activityIds)) {
+                    dailyProgressMilestone = 0
+                    dailyProgressMilestoneEvent++
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                     snackbarHostState.showSnackbar("Change undone.")
                 }
@@ -382,6 +415,8 @@ fun DayloopHomeScreen(
                             bottomClearance = scrollBottomClearance,
                             previewTime = previewTime,
                             previewDate = previewDate,
+                            dailyProgressMilestone = dailyProgressMilestone,
+                            dailyProgressMilestoneEvent = dailyProgressMilestoneEvent,
                             onSettingsClick = { navigateTo(NavDestination.SETTINGS) },
                             onFindNextTaskClick = { isFlowSheetOpen = true },
                             onToggleTask = { task ->
@@ -624,6 +659,8 @@ private fun HomeDashboardContent(
     bottomClearance: Dp,
     previewTime: LocalTime?,
     previewDate: LocalDate?,
+    dailyProgressMilestone: Int,
+    dailyProgressMilestoneEvent: Int,
     onSettingsClick: () -> Unit,
     onFindNextTaskClick: () -> Unit,
     onToggleTask: (TaskItem) -> Unit,
@@ -637,6 +674,8 @@ private fun HomeDashboardContent(
 ) {
     val fallbackTime = remember { LocalTime.now() }
     val fallbackDate = remember { LocalDate.now() }
+    val today = LocalDate.now()
+    val todayTasks = uiState.tasks.filter { it.plannedDate == today }
     val dateFormat = LocalDayloopUserPreferences.current.dateFormat
     val recommendation = remember(
         uiState.tasks,
@@ -693,9 +732,12 @@ private fun HomeDashboardContent(
             Spacer(modifier = Modifier.height(26.dp))
 
             DailyProgressSection(
-                completedCount = uiState.completedCount,
-                totalCount = uiState.totalCount,
-                remainingMinutes = uiState.remainingMinutes
+                completedCount = todayTasks.count { it.isCompleted },
+                totalCount = todayTasks.size,
+                remainingMinutes = todayTasks.filterNot { it.isCompleted }
+                    .sumOf { it.durationMinutes },
+                milestonePercent = dailyProgressMilestone,
+                milestoneEventId = dailyProgressMilestoneEvent
             )
 
             Spacer(modifier = Modifier.height(28.dp))
