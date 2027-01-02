@@ -70,7 +70,6 @@ import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 
 @Composable
@@ -191,7 +190,7 @@ fun TasksStatusFilterRow(
         filters.forEach { filter ->
             val isSelected = filter == selectedFilter
             val textColor = if (isSelected) {
-                if (colors.isDark) PineGreen else Color.White
+                colors.onBrandPrimary
             } else {
                 colors.textPrimary
             }
@@ -312,7 +311,7 @@ private fun TaskCategoryFilterChip(
         label = "category_filter_border_$label"
     )
     val textColor = if (selected) {
-        if (colors.isDark) PineGreen else Color.White
+        colors.onBrandPrimary
     } else {
         colors.textPrimary
     }
@@ -807,7 +806,7 @@ fun ManageableTaskRow(
                         Icon(
                             imageVector = DayloopIcons.Check,
                             contentDescription = null,
-                            tint = if (colors.isDark) PineGreen else Color.White,
+                            tint = colors.onBrandPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -903,7 +902,7 @@ fun TasksEmptyState(
                         Icon(
                             imageVector = DayloopIcons.Plus,
                             contentDescription = null,
-                            tint = if (colors.isDark) PineGreen else Color.White,
+                            tint = colors.onBrandPrimary,
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(7.dp))
@@ -914,7 +913,7 @@ fun TasksEmptyState(
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = if (hasActiveFilters) colors.brandPrimaryText else {
-                            if (colors.isDark) PineGreen else Color.White
+                            colors.onBrandPrimary
                         }
                     )
                 }

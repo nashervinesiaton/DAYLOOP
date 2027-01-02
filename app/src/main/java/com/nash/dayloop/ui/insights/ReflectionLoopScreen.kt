@@ -1195,7 +1195,7 @@ private fun NoTasksCard(onOpenTasks: () -> Unit) {
             ) {
                 Text(
                     text = "Go to tasks",
-                    color = if (colors.isDark) Color(0xFF164F35) else Color.White
+                    color = colors.onBrandPrimary
                 )
             }
         }

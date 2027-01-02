@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.ForestGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -221,8 +220,8 @@ fun DayloopTimePickerDialog(
                             onClick = { onConfirm(selectedTime) },
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ForestGreen,
-                                contentColor = Color.White
+                                containerColor = colors.brandPrimary,
+                                contentColor = colors.onBrandPrimary
                             )
                         ) {
                             Text(confirmLabel, fontWeight = FontWeight.SemiBold)
@@ -292,7 +291,7 @@ private fun NumberWheel(
                     val value = values[valueIndex]
                     val isSelected = selectedCenter == valueIndex
                     val backgroundColor by animateColorAsState(
-                        targetValue = if (isSelected) ForestGreen else Color.Transparent,
+                        targetValue = if (isSelected) colors.brandPrimary else Color.Transparent,
                         animationSpec = tween(if (reducedMotion) 0 else 120),
                         label = "${label.lowercase()}_wheel_selection"
                     )
@@ -328,7 +327,7 @@ private fun NumberWheel(
                                 fontSize = if (isSelected) 23.sp else 19.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (isSelected) Color.White else colors.textPrimary
+                            color = if (isSelected) colors.onBrandPrimary else colors.textPrimary
                         )
                     }
                 }
@@ -359,7 +358,7 @@ private fun PeriodSelector(
                     .fillMaxWidth()
                     .height(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) ForestGreen else Color.Transparent)
+                    .background(if (selected) colors.brandPrimary else Color.Transparent)
                     .clickable(role = Role.RadioButton) { onSelect(pm) }
                     .semantics {
                         contentDescription = if (pm) "PM" else "AM"
@@ -373,7 +372,7 @@ private fun PeriodSelector(
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = if (selected) Color.White else colors.textSecondary
+                    color = if (selected) colors.onBrandPrimary else colors.textSecondary
                 )
             }
         }

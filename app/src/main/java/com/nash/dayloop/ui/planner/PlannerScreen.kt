@@ -85,8 +85,6 @@ import com.nash.dayloop.ui.tasks.textColor
 import com.nash.dayloop.ui.theme.DAYLOOPTheme
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.ForestGreen
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import com.nash.dayloop.data.settings.DateDisplayFormat
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
@@ -411,7 +409,7 @@ private fun PlannerSegmentedControl(
     val colors = DayloopTheme.colors
     val modes = PlannerViewMode.entries
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
-    val activeFg = if (colors.isDark) PineGreen else Color.White
+    val activeFg = colors.onBrandPrimary
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -438,7 +436,7 @@ private fun PlannerSegmentedControl(
                     .width(segmentWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(9.dp))
-                    .background(ForestGreen)
+                    .background(colors.brandPrimary)
             )
 
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -865,7 +863,7 @@ private fun CalendarDayCell(
     val colors = DayloopTheme.colors
     val bg by animateColorAsState(
         targetValue = when {
-            isSelected -> ForestGreen
+            isSelected -> colors.brandPrimary
             isToday -> colors.surfaceTinted
             else -> Color.Transparent
         },
@@ -874,8 +872,7 @@ private fun CalendarDayCell(
     )
     val fg by animateColorAsState(
         targetValue = when {
-            isSelected && colors.isDark -> PineGreen
-            isSelected -> Color.White
+            isSelected -> colors.onBrandPrimary
             isToday -> colors.brandPrimaryText
             else -> colors.textPrimary
         },
@@ -946,7 +943,7 @@ private fun WeekDayCard(
     val colors = DayloopTheme.colors
     val bg by animateColorAsState(
         targetValue = when {
-            isSelected -> ForestGreen
+            isSelected -> colors.brandPrimary
             isToday -> colors.surfaceTinted
             else -> colors.surfaceSecondary
         },
@@ -955,8 +952,7 @@ private fun WeekDayCard(
     )
     val fg by animateColorAsState(
         targetValue = when {
-            isSelected && colors.isDark -> PineGreen
-            isSelected -> Color.White
+            isSelected -> colors.onBrandPrimary
             isToday -> colors.brandPrimaryText
             else -> colors.textPrimary
         },
@@ -1085,8 +1081,8 @@ private fun DailyAgendaSection(
                     onClick = onAddTask,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ForestGreen,
-                        contentColor = Color.White
+                        containerColor = colors.brandPrimary,
+                        contentColor = colors.onBrandPrimary
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                     modifier = Modifier.height(36.dp)
@@ -1336,7 +1332,7 @@ private fun AgendaTaskRow(
                         Icon(
                             imageVector = DayloopIcons.Check,
                             contentDescription = null,
-                            tint = if (colors.isDark) PineGreen else Color.White,
+                            tint = colors.onBrandPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                     }

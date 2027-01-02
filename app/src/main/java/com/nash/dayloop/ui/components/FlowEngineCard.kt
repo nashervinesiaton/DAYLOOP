@@ -563,7 +563,7 @@ fun FlowEnginePickerSheet(
                                 containerColor = colors.surfaceSecondary,
                                 labelColor = colors.textPrimary,
                                 selectedContainerColor = colors.brandPrimary,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = colors.onBrandPrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
@@ -603,7 +603,7 @@ fun FlowEnginePickerSheet(
                                 containerColor = colors.surfaceSecondary,
                                 labelColor = colors.textPrimary,
                                 selectedContainerColor = colors.brandPrimary,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = colors.onBrandPrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
@@ -680,7 +680,7 @@ fun FlowEnginePickerSheet(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.brandPrimary,
-                                    contentColor = Color.White
+                                    contentColor = colors.onBrandPrimary
                                 )
                             ) {
                                 Icon(

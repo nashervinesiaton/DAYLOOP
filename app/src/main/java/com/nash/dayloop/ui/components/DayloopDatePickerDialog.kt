@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.ForestGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
@@ -137,7 +136,7 @@ fun DayloopDatePickerDialog(
                                 .size(64.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(
-                                    if (draftDate != null) ForestGreen else colors.surfaceSecondary
+                                    if (draftDate != null) colors.brandPrimary else colors.surfaceSecondary
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -146,7 +145,7 @@ fun DayloopDatePickerDialog(
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = if (draftDate != null) Color.White else colors.textTertiary
+                                color = if (draftDate != null) colors.onBrandPrimary else colors.textTertiary
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -299,8 +298,8 @@ fun DayloopDatePickerDialog(
                                 contentDescription = confirmLabel
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ForestGreen,
-                                contentColor = Color.White,
+                                containerColor = colors.brandPrimary,
+                                contentColor = colors.onBrandPrimary,
                                 disabledContainerColor = colors.surfaceSecondary,
                                 disabledContentColor = colors.textTertiary
                             )
@@ -396,13 +395,13 @@ private fun CalendarDay(
 ) {
     val colors = DayloopTheme.colors
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) ForestGreen else Color.Transparent,
+        targetValue = if (selected) colors.brandPrimary else Color.Transparent,
         animationSpec = tween(if (reducedMotion) 0 else 140),
         label = "calendar_day_background"
     )
     val textColor by animateColorAsState(
         targetValue = when {
-            selected -> Color.White
+            selected -> colors.onBrandPrimary
             isToday -> colors.brandPrimaryText
             else -> colors.textPrimary
         },

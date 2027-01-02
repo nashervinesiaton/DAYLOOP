@@ -58,7 +58,6 @@ import com.nash.dayloop.ui.model.TaskStatusFilter
 import com.nash.dayloop.ui.theme.DAYLOOPTheme
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 
 @Composable
@@ -155,7 +154,7 @@ fun TasksScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.brandPrimary,
-                                contentColor = if (colors.isDark) PineGreen else Color.White
+                                contentColor = colors.onBrandPrimary
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             elevation = ButtonDefaults.buttonElevation(

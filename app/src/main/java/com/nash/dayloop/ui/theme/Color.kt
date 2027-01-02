@@ -37,6 +37,7 @@ val DarkTextTertiary = Color(0xFF93A599)
 data class DayloopColorTokens(
     val isDark: Boolean,
     val brandPrimary: Color,
+    val onBrandPrimary: Color,
     val brandPrimaryText: Color,
     val brandDeep: Color,
     val brandMint: Color,
@@ -84,6 +85,7 @@ data class DayloopColorTokens(
 val LightDayloopColors = DayloopColorTokens(
     isDark = false,
     brandPrimary = ForestGreen,
+    onBrandPrimary = Color.White,
     brandPrimaryText = DeepForestGreen,
     brandDeep = DeepForestGreen,
     brandMint = MintGreen,
@@ -131,8 +133,9 @@ val LightDayloopColors = DayloopColorTokens(
 val DarkDayloopColors = DayloopColorTokens(
     isDark = true,
     brandPrimary = MintGreen,
+    onBrandPrimary = DarkBackground,
     brandPrimaryText = SoftSage,
-    brandDeep = ForestGreen,
+    brandDeep = PineGreen,
     brandMint = MintGreen,
     brandSage = SoftSage,
     accentYellow = WarmYellow,

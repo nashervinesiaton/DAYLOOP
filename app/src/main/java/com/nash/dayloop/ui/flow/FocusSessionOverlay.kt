@@ -59,8 +59,6 @@ import com.nash.dayloop.ui.tasks.containerColor
 import com.nash.dayloop.ui.tasks.textColor
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.ForestGreen
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
 
@@ -370,8 +368,8 @@ private fun FocusSessionContent(
                         onClick = { isRunning = !isRunning },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ForestGreen,
-                            contentColor = if (colors.isDark) PineGreen else Color.White
+                            containerColor = colors.brandPrimary,
+                            contentColor = colors.onBrandPrimary
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -436,7 +434,7 @@ private fun FocusSessionContent(
                                         Icon(
                                             imageVector = DayloopIcons.Check,
                                             contentDescription = null,
-                                            tint = if (colors.isDark) PineGreen else Color.White,
+                                            tint = colors.onBrandPrimary,
                                             modifier = Modifier.size(12.dp)
                                         )
                                     }
@@ -466,8 +464,8 @@ private fun FocusSessionContent(
                         onClick = onFinishSession,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ForestGreen,
-                            contentColor = if (colors.isDark) PineGreen else Color.White
+                            containerColor = colors.brandPrimary,
+                            contentColor = colors.onBrandPrimary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -489,8 +487,8 @@ private fun FocusSessionContent(
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ForestGreen,
-                            contentColor = if (colors.isDark) PineGreen else Color.White
+                            containerColor = colors.brandPrimary,
+                            contentColor = colors.onBrandPrimary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

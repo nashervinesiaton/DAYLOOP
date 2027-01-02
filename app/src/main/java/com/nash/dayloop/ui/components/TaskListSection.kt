@@ -71,7 +71,6 @@ import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 
 @Composable
@@ -201,7 +200,7 @@ fun TaskListSection(
                             Icon(
                                 imageVector = DayloopIcons.Check,
                                 contentDescription = null,
-                                tint = if (colors.isDark) PineGreen else Color.White,
+                                tint = colors.onBrandPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -526,7 +525,7 @@ fun TaskListSection(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.brandPrimary,
-                                contentColor = if (colors.isDark) PineGreen else Color.White
+                                contentColor = colors.onBrandPrimary
                             )
                         ) {
                             Icon(
@@ -759,7 +758,7 @@ private fun TaskRowItem(
                     Icon(
                         imageVector = DayloopIcons.Check,
                         contentDescription = null,
-                        tint = if (colors.isDark) PineGreen else Color.White,
+                        tint = colors.onBrandPrimary,
                         modifier = Modifier.size(13.dp)
                     )
                 }

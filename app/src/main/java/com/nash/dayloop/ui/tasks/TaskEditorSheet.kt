@@ -106,8 +106,6 @@ import com.nash.dayloop.notifications.NotificationPermissionStatus
 import com.nash.dayloop.ui.theme.DAYLOOPTheme
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.ForestGreen
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
@@ -1122,7 +1120,7 @@ internal fun TaskEditorContent(
                                             Icon(
                                                 imageVector = DayloopIcons.Check,
                                                 contentDescription = null,
-                                                tint = if (colors.isDark) PineGreen else Color.White,
+                                                tint = colors.onBrandPrimary,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                         } else {
@@ -1211,7 +1209,7 @@ internal fun TaskEditorContent(
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (newSubtaskTitle.isNotBlank()) ForestGreen else colors.surfaceTinted
+                                    if (newSubtaskTitle.isNotBlank()) colors.brandPrimary else colors.surfaceTinted
                                 )
                                 .clickable {
                                     val trimmed = newSubtaskTitle.trim()
@@ -1227,7 +1225,7 @@ internal fun TaskEditorContent(
                                 imageVector = DayloopIcons.Plus,
                                 contentDescription = null,
                                 tint = when {
-                                    newSubtaskTitle.isNotBlank() -> Color.White
+                                    newSubtaskTitle.isNotBlank() -> colors.onBrandPrimary
                                     else -> colors.brandPrimaryText
                                 },
                                 modifier = Modifier.size(16.dp)
@@ -1301,10 +1299,10 @@ internal fun TaskEditorContent(
                         },
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ForestGreen,
-                        contentColor = Color.White,
-                        disabledContainerColor = ForestGreen,
-                        disabledContentColor = Color.White
+                        containerColor = colors.brandPrimary,
+                        contentColor = colors.onBrandPrimary,
+                        disabledContainerColor = colors.brandPrimary,
+                        disabledContentColor = colors.onBrandPrimary
                     ),
                     elevation = ButtonDefaults.buttonElevation(
                         defaultElevation = 0.dp,
@@ -1744,7 +1742,7 @@ private fun CompactChoicePill(
     )
     val fg by animateColorAsState(
         targetValue = when {
-            selected && colors.isDark -> PineGreen
+            selected && colors.isDark -> colors.onBrandPrimary
             selected -> Color.White
             else -> colors.textPrimary
         },
@@ -1811,7 +1809,7 @@ private fun <T> SlidingSegmentedControl(
 ) {
     val colors = DayloopTheme.colors
     val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
-    val activeFg = if (colors.isDark) PineGreen else Color.White
+    val activeFg = colors.onBrandPrimary
 
     Surface(
         modifier = modifier.fillMaxWidth(),

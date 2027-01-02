@@ -69,7 +69,6 @@ import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 import java.time.Instant
 import java.time.LocalDate
@@ -178,7 +177,7 @@ fun TaskDetailSheet(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.brandPrimary,
-                            contentColor = if (colors.isDark) PineGreen else Color.White
+                            contentColor = colors.onBrandPrimary
                         )
                     ) {
                         Icon(
@@ -447,7 +446,7 @@ private fun TaskStatusSelector(
                     label = "detail_status_background_${status.name}"
                 )
                 val textColor = when {
-                    selected && colors.isDark -> PineGreen
+                    selected && colors.isDark -> colors.onBrandPrimary
                     selected -> Color.White
                     else -> colors.textSecondary
                 }
@@ -1006,7 +1005,7 @@ private fun TaskSubtaskCheck(
         Icon(
             imageVector = DayloopIcons.Check,
             contentDescription = null,
-            tint = if (colors.isDark) PineGreen else Color.White,
+            tint = colors.onBrandPrimary,
             modifier = Modifier.size(12.dp)
         )
     }

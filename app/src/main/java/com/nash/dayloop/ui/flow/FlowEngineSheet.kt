@@ -80,8 +80,6 @@ import com.nash.dayloop.ui.theme.DayloopMotion
 import com.nash.dayloop.ui.theme.DayloopTheme
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
-import com.nash.dayloop.ui.theme.ForestGreen
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.theme.rememberReducedMotion
 
 private val TimePresets = listOf(5, 15, 30, 45, 60)
@@ -240,8 +238,8 @@ internal fun FlowEngineContent(
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ForestGreen,
-                            contentColor = Color.White
+                            containerColor = colors.brandPrimary,
+                            contentColor = colors.onBrandPrimary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -609,8 +607,8 @@ internal fun FlowEngineContent(
                                     .height(44.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = ForestGreen,
-                                    contentColor = Color.White
+                                    containerColor = colors.brandPrimary,
+                                    contentColor = colors.onBrandPrimary
                                 ),
                                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                             ) {
@@ -917,14 +915,13 @@ private fun TimeChoicePill(
 ) {
     val colors = DayloopTheme.colors
     val bg by animateColorAsState(
-        targetValue = if (selected) ForestGreen else colors.surfaceSecondary,
+        targetValue = if (selected) colors.brandPrimary else colors.surfaceSecondary,
         animationSpec = DayloopMotion.fastSpec(reducedMotion),
         label = "time_pill_bg"
     )
     val fg by animateColorAsState(
         targetValue = when {
-            selected && colors.isDark -> PineGreen
-            selected -> Color.White
+            selected -> colors.onBrandPrimary
             else -> colors.textPrimary
         },
         animationSpec = DayloopMotion.fastSpec(reducedMotion),
@@ -1007,7 +1004,7 @@ private fun EnergySelectionOptions(
                 label = "energy_bg"
             )
             val border by animateColorAsState(
-                targetValue = if (isSelected) ForestGreen else Color.Transparent,
+                targetValue = if (isSelected) colors.brandPrimary else Color.Transparent,
                 animationSpec = DayloopMotion.fastSpec(reducedMotion),
                 label = "energy_border"
             )
@@ -1034,7 +1031,7 @@ private fun EnergySelectionOptions(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected) ForestGreen else colors.borderSubtle)
+                            .background(if (isSelected) colors.brandPrimary else colors.borderSubtle)
                     )
 
                     Spacer(modifier = Modifier.height(3.dp))

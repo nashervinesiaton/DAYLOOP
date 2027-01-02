@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nash.dayloop.R
 import com.nash.dayloop.ui.theme.DayloopTheme
-import com.nash.dayloop.ui.theme.PineGreen
 import com.nash.dayloop.ui.preferences.DayloopDateTimeFormatter
 import com.nash.dayloop.ui.preferences.LocalDayloopUserPreferences
 import java.time.LocalDate
@@ -73,7 +72,7 @@ fun DashboardHeader(
                         Icon(
                             imageVector = DayloopIcons.Plus,
                             contentDescription = "Add task",
-                            tint = if (colors.isDark) PineGreen else Color.White,
+                            tint = colors.onBrandPrimary,
                             modifier = Modifier.size(19.dp)
                         )
                     }
