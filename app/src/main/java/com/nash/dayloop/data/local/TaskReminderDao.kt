@@ -21,6 +21,9 @@ abstract class TaskReminderDao {
     @Query("SELECT * FROM task_reminders WHERE taskId = :taskId ORDER BY scheduledAtEpochMillis")
     abstract suspend fun getForTask(taskId: String): List<TaskReminderEntity>
 
+    @Query("SELECT * FROM task_reminders WHERE taskId IN (:taskIds)")
+    abstract suspend fun getForTasks(taskIds: List<String>): List<TaskReminderEntity>
+
     @Query("SELECT * FROM task_reminders WHERE taskId = :taskId ORDER BY scheduledAtEpochMillis")
     abstract fun observeForTask(taskId: String): Flow<List<TaskReminderEntity>>
 

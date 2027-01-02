@@ -18,6 +18,7 @@ import com.nash.dayloop.data.deadlines.DeadlineAlertTime
 import com.nash.dayloop.data.deadlines.DeadlineAlertType
 import com.nash.dayloop.data.local.DayloopDatabase
 import com.nash.dayloop.data.local.DeadlineAlertEntity
+import com.nash.dayloop.data.local.TaskActivityEntity
 import com.nash.dayloop.data.local.toEntity
 import com.nash.dayloop.data.reminders.ReminderScheduler
 import com.nash.dayloop.data.reminders.ReminderScheduleResult
@@ -53,6 +54,88 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class TaskReminderCoordinatorInstrumentedTest {
+    @Test
+    fun demoRecordRefreshAndClearPreservePersonalTasksHistoryAndReminders() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "demo-records-${UUID.randomUUID()}.db"
+        val database = createDatabase(context, databaseName)
+        val taskDao = database.taskDao()
+        val reminderDao = database.taskReminderDao()
+        val personalTask = TaskItem(id = "personal-${UUID.randomUUID()}", title = "Personal task")
+        val demoTask = TaskItem(id = "dayloop-demo-v1-task-0-0", title = "Old demo task")
+        val personalActivity = TaskActivityEntity(
+            id = "personal-activity-${UUID.randomUUID()}",
+            taskId = personalTask.id,
+            taskTitle = personalTask.title,
+            type = "COMPLETED",
+            occurredAtEpochMillis = 1_800_000_000_000,
+            fromStatus = "TODO",
+            toStatus = "COMPLETED",
+            previousPlannedDateEpochDay = null,
+            plannedDateEpochDay = null,
+            estimatedDurationMinutes = 30,
+            actualDurationMinutes = 25
+        )
+        val demoActivity = personalActivity.copy(
+            id = "${demoTask.id}-activity-completed",
+            taskId = demoTask.id,
+            taskTitle = demoTask.title
+        )
+        val personalReminder = TaskReminderEntity(
+            id = "personal-reminder-${UUID.randomUUID()}",
+            taskId = personalTask.id,
+            scheduledAtEpochMillis = 1_900_000_000_000,
+            type = TaskReminderType.CUSTOM.name,
+            isActive = true,
+            createdAtEpochMillis = 1_800_000_000_000
+        )
+        val demoReminder = personalReminder.copy(
+            id = "dayloop-demo-v1-reminder-30-0",
+            taskId = demoTask.id
+        )
+
+        try {
+            taskDao.insertTask(personalTask.toEntity())
+            taskDao.insertTask(demoTask.toEntity())
+            taskDao.insertActivity(personalActivity)
+            taskDao.insertActivity(demoActivity)
+            reminderDao.upsert(personalReminder)
+            reminderDao.upsert(demoReminder)
+
+            taskDao.replaceDemoRecords(
+                demoTaskIds = listOf(demoTask.id),
+                demoActivityIds = listOf(demoActivity.id),
+                tasks = listOf(demoTask.copy(title = "Refreshed demo task").toEntity()),
+                activities = listOf(demoActivity.copy(taskTitle = "Refreshed demo task"))
+            )
+
+            assertEquals("Personal task", taskDao.getTaskById(personalTask.id)?.title)
+            assertEquals("Refreshed demo task", taskDao.getTaskById(demoTask.id)?.title)
+            assertEquals(
+                setOf(personalActivity.id, demoActivity.id),
+                taskDao.getAllActivities().map { it.id }.toSet()
+            )
+            assertEquals(1, reminderDao.getForTask(personalTask.id).size)
+            assertEquals(1, reminderDao.getForTask(demoTask.id).size)
+
+            taskDao.clearDemoRecords(
+                demoTaskIds = listOf(demoTask.id),
+                demoActivityIds = listOf(demoActivity.id)
+            )
+
+            assertEquals(listOf(personalTask.id), taskDao.getAllTasks().map { it.id })
+            assertEquals(listOf(personalActivity.id), taskDao.getAllActivities().map { it.id })
+            assertEquals(
+                listOf(personalReminder.id),
+                reminderDao.getForTask(personalTask.id).map { it.id }
+            )
+            assertTrue(reminderDao.getForTask(demoTask.id).isEmpty())
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     @Test
     fun notificationPreferencesPersistIndependently() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

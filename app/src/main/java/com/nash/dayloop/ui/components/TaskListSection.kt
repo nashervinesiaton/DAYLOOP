@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,9 +38,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,9 +86,37 @@ fun TaskListSection(
 ) {
     val colors = DayloopTheme.colors
     val reducedMotion = rememberReducedMotion()
+    val taskSectionHeaderRequester = remember { BringIntoViewRequester() }
+    var incompletePage by rememberSaveable { mutableIntStateOf(0) }
+    var completedPage by rememberSaveable { mutableIntStateOf(0) }
     var taskToCompleteId by remember { mutableStateOf<String?>(null) }
     val taskToComplete = taskToCompleteId?.let { taskId ->
         incompleteTasks.firstOrNull { it.id == taskId }
+    }
+    val incompletePageCount = taskPageCount(incompleteTasks.size)
+    val completedPageCount = taskPageCount(completedTasks.size)
+    val currentIncompletePage = incompletePage.coerceIn(0, (incompletePageCount - 1).coerceAtLeast(0))
+    val currentCompletedPage = completedPage.coerceIn(0, (completedPageCount - 1).coerceAtLeast(0))
+    var previousIncompletePage by remember { mutableIntStateOf(currentIncompletePage) }
+    var previousCompletedPage by remember { mutableIntStateOf(currentCompletedPage) }
+
+    LaunchedEffect(incompletePageCount) {
+        incompletePage = currentIncompletePage
+    }
+    LaunchedEffect(completedPageCount) {
+        completedPage = currentCompletedPage
+    }
+    LaunchedEffect(currentIncompletePage) {
+        if (previousIncompletePage != currentIncompletePage) {
+            taskSectionHeaderRequester.bringIntoView()
+            previousIncompletePage = currentIncompletePage
+        }
+    }
+    LaunchedEffect(currentCompletedPage) {
+        if (previousCompletedPage != currentCompletedPage) {
+            taskSectionHeaderRequester.bringIntoView()
+            previousCompletedPage = currentCompletedPage
+        }
     }
 
     Column(
@@ -89,7 +124,9 @@ fun TaskListSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(taskSectionHeaderRequester),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -189,22 +226,51 @@ fun TaskListSection(
                     }
                 }
             } else {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    incompleteTasks.forEachIndexed { index, task ->
-                        TaskRowItem(
-                            task = task,
-                            reducedMotion = reducedMotion,
-                            onToggle = { taskToCompleteId = task.id }
-                        )
-                        if (index < incompleteTasks.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 88.dp, end = 16.dp),
-                                thickness = 1.dp,
-                                color = colors.divider
+                AnimatedContent(
+                    targetState = currentIncompletePage,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(DayloopMotion.fastSpec(true)) togetherWith
+                                fadeOut(DayloopMotion.fastSpec(true))
+                        } else if (targetState > initialState) {
+                            (fadeIn(DayloopMotion.fastSpec()) +
+                                slideInHorizontally(DayloopMotion.fastSpec()) { it / 18 }) togetherWith
+                                (fadeOut(DayloopMotion.fastSpec()) +
+                                    slideOutHorizontally(DayloopMotion.fastSpec()) { -it / 18 })
+                        } else {
+                            (fadeIn(DayloopMotion.fastSpec()) +
+                                slideInHorizontally(DayloopMotion.fastSpec()) { -it / 18 }) togetherWith
+                                (fadeOut(DayloopMotion.fastSpec()) +
+                                    slideOutHorizontally(DayloopMotion.fastSpec()) { it / 18 })
+                        }
+                    },
+                    label = "home_incomplete_task_page"
+                ) { page ->
+                    val pageTasks = taskPageItems(incompleteTasks, page)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        pageTasks.forEachIndexed { index, task ->
+                            TaskRowItem(
+                                task = task,
+                                reducedMotion = reducedMotion,
+                                onToggle = { taskToCompleteId = task.id }
                             )
+                            if (index < pageTasks.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 88.dp, end = 16.dp),
+                                    thickness = 1.dp,
+                                    color = colors.divider
+                                )
+                            }
                         }
                     }
-
+                }
+                if (incompletePageCount > 1) {
+                    TaskPaginationControls(
+                        page = currentIncompletePage,
+                        pageCount = incompletePageCount,
+                        itemCount = incompleteTasks.size,
+                        onPageChange = { incompletePage = it }
+                    )
                 }
             }
         }
@@ -246,23 +312,56 @@ fun TaskListSection(
 
             AnimatedVisibility(visible = showCompleted) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    completedTasks.forEachIndexed { index, task ->
-                        TaskRowItem(
-                            task = task,
-                            reducedMotion = reducedMotion,
-                            onToggle = { onToggleTask(task.id) }
-                        )
-                        if (index < completedTasks.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 88.dp, end = 16.dp),
-                                thickness = 1.dp,
-                                color = colors.divider
-                            )
+                    AnimatedContent(
+                        targetState = currentCompletedPage,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                fadeIn(DayloopMotion.fastSpec(true)) togetherWith
+                                    fadeOut(DayloopMotion.fastSpec(true))
+                            } else if (targetState > initialState) {
+                                (fadeIn(DayloopMotion.fastSpec()) +
+                                    slideInHorizontally(DayloopMotion.fastSpec()) { it / 18 }) togetherWith
+                                    (fadeOut(DayloopMotion.fastSpec()) +
+                                        slideOutHorizontally(DayloopMotion.fastSpec()) { -it / 18 })
+                            } else {
+                                (fadeIn(DayloopMotion.fastSpec()) +
+                                    slideInHorizontally(DayloopMotion.fastSpec()) { -it / 18 }) togetherWith
+                                    (fadeOut(DayloopMotion.fastSpec()) +
+                                        slideOutHorizontally(DayloopMotion.fastSpec()) { it / 18 })
+                            }
+                        },
+                        label = "home_completed_task_page"
+                    ) { page ->
+                        val pageTasks = taskPageItems(completedTasks, page)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            pageTasks.forEachIndexed { index, task ->
+                                TaskRowItem(
+                                    task = task,
+                                    reducedMotion = reducedMotion,
+                                    onToggle = { onToggleTask(task.id) }
+                                )
+                                if (index < pageTasks.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 88.dp, end = 16.dp),
+                                        thickness = 1.dp,
+                                        color = colors.divider
+                                    )
+                                }
+                            }
                         }
+                    }
+                    if (completedPageCount > 1) {
+                        TaskPaginationControls(
+                            page = currentCompletedPage,
+                            pageCount = completedPageCount,
+                            itemCount = completedTasks.size,
+                            onPageChange = { completedPage = it }
+                        )
                     }
                 }
             }
         }
+
     }
 
     taskToComplete?.let { task ->

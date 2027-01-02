@@ -17,11 +17,26 @@ abstract class TaskDao {
     @Insert
     abstract suspend fun insertTasks(tasks: List<TaskEntity>)
 
+    @Insert
+    abstract suspend fun insertActivities(activities: List<TaskActivityEntity>)
+
     @Update
     abstract suspend fun updateTaskRecord(task: TaskEntity): Int
 
     @Query("DELETE FROM tasks WHERE id = :taskId")
     abstract suspend fun deleteTaskById(taskId: String)
+
+    @Query("DELETE FROM tasks WHERE id IN (:taskIds)")
+    abstract suspend fun deleteTasksByIds(taskIds: List<String>): Int
+
+    @Query("DELETE FROM task_activities WHERE id IN (:activityIds)")
+    abstract suspend fun deleteActivitiesByIds(activityIds: List<String>): Int
+
+    @Query("SELECT COUNT(*) FROM tasks WHERE id IN (:taskIds)")
+    abstract suspend fun countTasksByIds(taskIds: List<String>): Int
+
+    @Query("SELECT COUNT(*) FROM task_activities WHERE id IN (:activityIds)")
+    abstract suspend fun countActivitiesByIds(activityIds: List<String>): Int
 
     @Query("SELECT * FROM tasks ORDER BY rowid DESC")
     abstract suspend fun getAllTasks(): List<TaskEntity>
@@ -89,6 +104,28 @@ abstract class TaskDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insertDatabaseMetadata(metadata: DatabaseMetadataEntity)
+
+    @Transaction
+    open suspend fun replaceDemoRecords(
+        demoTaskIds: List<String>,
+        demoActivityIds: List<String>,
+        tasks: List<TaskEntity>,
+        activities: List<TaskActivityEntity>
+    ) {
+        deleteActivitiesByIds(demoActivityIds)
+        deleteTasksByIds(demoTaskIds)
+        if (tasks.isNotEmpty()) insertTasks(tasks)
+        if (activities.isNotEmpty()) insertActivities(activities)
+    }
+
+    @Transaction
+    open suspend fun clearDemoRecords(
+        demoTaskIds: List<String>,
+        demoActivityIds: List<String>
+    ) {
+        deleteActivitiesByIds(demoActivityIds)
+        deleteTasksByIds(demoTaskIds)
+    }
 
     @Transaction
     open suspend fun updateTaskAndRecordActivity(updatedTask: TaskEntity) {

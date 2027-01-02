@@ -75,6 +75,8 @@
     <string name="preferences_keep_editing">Keep Editing</string>
     <string name="preferences_discard_action">Discard Changes</string>
     <string name="settings_about">About DAYLOOP</string>
+    <string name="settings_demo_data">30-day demo data</string>
+    <string name="settings_demo_data_description">Preview realistic tasks and activity in this debug build</string>
     <string name="settings_about_summary">Version %1$s · App information</string>
     <string name="settings_about_summary_fallback">App information and features</string>
     <string name="about_back_accessibility">Back to Settings</string>

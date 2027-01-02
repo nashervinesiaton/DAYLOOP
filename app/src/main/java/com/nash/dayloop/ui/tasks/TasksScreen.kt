@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.Button
@@ -30,9 +31,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +49,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nash.dayloop.ui.components.DayloopIcons
 import com.nash.dayloop.ui.components.DayloopHeroHeader
+import com.nash.dayloop.ui.components.TaskPaginationControls
+import com.nash.dayloop.ui.components.taskPageCount
+import com.nash.dayloop.ui.components.taskPageItems
 import com.nash.dayloop.ui.model.TaskItem
 import com.nash.dayloop.ui.model.TaskStatus
 import com.nash.dayloop.ui.model.TaskStatusFilter
@@ -88,6 +95,23 @@ fun TasksScreen(
     val openCount = allTasks.count { !it.isCompleted }
     val completedCount = allTasks.count { it.isCompleted }
 
+    var taskPage by rememberSaveable(filterState) { mutableIntStateOf(0) }
+    val taskPageCount = taskPageCount(filteredTasks.size)
+    val currentTaskPage = taskPage.coerceIn(0, (taskPageCount - 1).coerceAtLeast(0))
+    val pageTasks = taskPageItems(filteredTasks, currentTaskPage)
+    val listState = rememberLazyListState()
+    var previousTaskPage by remember { mutableIntStateOf(currentTaskPage) }
+
+    LaunchedEffect(taskPageCount) {
+        taskPage = currentTaskPage
+    }
+    LaunchedEffect(currentTaskPage) {
+        if (previousTaskPage != currentTaskPage) {
+            listState.animateScrollToItem(TASKS_FIRST_ITEM_INDEX)
+            previousTaskPage = currentTaskPage
+        }
+    }
+
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var isEditorOpen by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
@@ -103,6 +127,7 @@ fun TasksScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(
             top = topPadding + 14.dp,
             bottom = bottomClearance,
@@ -262,7 +287,7 @@ fun TasksScreen(
             }
         } else {
             items(
-                items = filteredTasks,
+                items = pageTasks,
                 key = { it.id }
             ) { task ->
                 ManageableTaskRow(
@@ -275,6 +300,16 @@ fun TasksScreen(
                         placementSpec = DayloopMotion.spec(DayloopMotion.MediumDuration, reducedMotion)
                     )
                 )
+            }
+            if (taskPageCount > 1) {
+                item(key = "tasks_pagination") {
+                    TaskPaginationControls(
+                        page = currentTaskPage,
+                        pageCount = taskPageCount,
+                        itemCount = filteredTasks.size,
+                        onPageChange = { taskPage = it }
+                    )
+                }
             }
         }
     }
@@ -320,6 +355,8 @@ fun TasksScreen(
         )
     }
 }
+
+private const val TASKS_FIRST_ITEM_INDEX = 5
 
 @Composable
 private fun TaskCountMetric(

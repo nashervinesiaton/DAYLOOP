@@ -1,5 +1,7 @@
 package com.nash.dayloop.ui.settings
 
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -321,6 +323,21 @@ fun SettingsScreen(
         AboutNavigationRow(
             onClick = { subscreenName = SettingsSubscreen.ABOUT.name }
         )
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_demo_data),
+                subtitle = stringResource(R.string.settings_demo_data_description),
+                icon = DayloopIcons.Sparkle,
+                onClick = {
+                    context.startActivity(
+                        Intent().setClassName(
+                            context,
+                            "${context.packageName}.debug.DemoDataActivity"
+                        )
+                    )
+                }
+            )
+        }
             }
         }
         }
